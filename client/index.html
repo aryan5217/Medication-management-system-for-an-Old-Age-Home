@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="MEDICARE is a medication administration, prescription scheduling, and dispensary inventory platform built for senior living and old-age homes."
+    />
+    <title>MEDICARE — Senior Care Medication Oversight</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44' fill='none'%3E%3Crect x='2' y='2' width='40' height='40' rx='10' fill='%23F7F5EE' stroke='%231F7A5A' stroke-width='2'/%3E%3Cpath d='M22 31.5C22 31.5 12.8 25.8 12.8 18.4C12.8 15.5 15 13.4 17.8 13.4C19.6 13.4 21.1 14.4 22 15.8C22.9 14.4 24.4 13.4 26.2 13.4C29 13.4 31.2 15.5 31.2 18.4C31.2 25.8 22 31.5 22 31.5Z' stroke='%231F7A5A' stroke-width='1.8' stroke-linejoin='round'/%3E%3Cpath d='M22 18V24.8M18.6 21.4H25.4' stroke='%23183029' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Instrument+Sans:wght@400;500;600&family=Schibsted+Grotesk:wght@700&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (function () {
+        document.documentElement.classList.add('js');
+        if (window.location.pathname.startsWith('/app') && localStorage.getItem('medicare_theme') === 'dark') {
+          document.documentElement.classList.add('dark');
+          document.documentElement.dataset.mode = 'dark';
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

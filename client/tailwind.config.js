@@ -1,0 +1,63 @@
+/** @type {import('tailwindcss').Config} */
+export default {
+  darkMode: 'class',
+  content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
+  theme: {
+    extend: {
+      fontFamily: {
+        sans: ['var(--font-body)'],
+        display: ['var(--font-display)'],
+        mono: ['var(--font-outlier)'],
+      },
+      colors: {
+        paper: 'var(--color-paper)',
+        'paper-2': 'var(--color-paper-2)',
+        'paper-3': 'var(--color-paper-3)',
+        surface: 'var(--color-surface)',
+        ink: 'var(--color-ink)',
+        'ink-2': 'var(--color-ink-2)',
+        muted: 'var(--color-muted)',
+        rule: 'var(--color-rule)',
+        accent: 'var(--color-accent)',
+        'accent-deep': 'var(--color-accent-deep)',
+        'accent-soft': 'var(--color-accent-soft)',
+        'accent-ink': 'var(--color-accent-ink)',
+        focus: 'var(--color-focus)',
+        success: 'var(--color-success)',
+        'success-soft': 'var(--color-success-soft)',
+        'success-ink': 'var(--color-success-ink)',
+        warning: 'var(--color-warning)',
+        'warning-soft': 'var(--color-warning-soft)',
+        'warning-ink': 'var(--color-warning-ink)',
+        error: 'var(--color-error)',
+        'error-soft': 'var(--color-error-soft)',
+        'error-ink': 'var(--color-error-ink)',
+        sidebar: 'var(--color-sidebar)',
+        'sidebar-2': 'var(--color-sidebar-2)',
+        'sidebar-ink': 'var(--color-sidebar-ink)',
+        'sidebar-muted': 'var(--color-sidebar-muted)',
+        'sidebar-rule': 'var(--color-sidebar-rule)',
+      },
+      borderRadius: {
+        card: 'var(--radius-card)',
+        input: 'var(--radius-input)',
+        pill: 'var(--radius-pill)',
+      },
+      boxShadow: {
+        card: 'var(--shadow-card)',
+        lift: 'var(--shadow-lift)',
+      },
+      transitionTimingFunction: {
+        out: 'var(--ease-out)',
+        in: 'var(--ease-in)',
+        'in-out': 'var(--ease-in-out)',
+      },
+      transitionDuration: {
+        micro: 'var(--dur-micro)',
+        short: 'var(--dur-short)',
+        long: 'var(--dur-long)',
+      },
+    },
+  },
+  plugins: [],
+};

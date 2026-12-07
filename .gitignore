@@ -1,0 +1,35 @@
+# Dependencies & build output
+node_modules/
+client/dist/
+server/dist/
+*.tsbuildinfo
+
+# Local environment files (never commit local toggles or real secrets)
+.env
+.env.*
+server/.env
+server/.env.*
+client/.env
+client/.env.*
+!server/.env.example
+!client/.env.example
+
+# Runtime SQLite database files, WAL/SHM journals, & uploaded files
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+server/data/*.db
+server/data/*.db-shm
+server/data/*.db-wal
+server/uploads/*
+!server/uploads/.gitkeep
+
+# Local design & editor artifacts, logs, and temp files
+.hallmark/
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+*.temp

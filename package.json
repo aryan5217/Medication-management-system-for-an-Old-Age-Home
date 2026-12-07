@@ -1,0 +1,12 @@
+{
+  "name": "medicare-old-age-home-system",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MEDICARE — Smart Medication Management System for Old-Age Homes",
+  "scripts": {
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "build": "npm --prefix server run build && npm --prefix client run build",
+    "start": "npm --prefix server run start"
+  }
+}

@@ -1,0 +1,238 @@
+/* Hallmark · shape: Bento Grid · genre: modern-minimal · theme: Dose (deal 1/3, seed medication-administration-prescription-scheduling-7951·0a1c8bd9·2026-12-07·r0) · redesign: full
+ * hero: Counter · nav: edge-aligned · footer: letter close · imagery: product + hairline figures · signature: tactile pharmacy-label MAR stamp · dose: white + night (/app)
+ * axes: light/grotesk-sans/chromatic-green · posture: committed · contrast: pass · fold: pass · modes: light+dark · v2.0.0 */
+/* Hallmark · pre-emit critique: P5 H5 E5 S5 R4 V5 · weakest: R, balanced clinical alert clarity inside app scope while keeping Dose morning paper quiet on public pages */
+@import "./tokens.css";
+@import "./base.css" layer(base);
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    width: 100%;
+    overflow-x: clip;
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-synthesis: none;
+    caret-color: var(--color-accent);
+  }
+
+  :root[data-mode="dark"] body,
+  :root.dark body {
+    font-weight: 400;
+  }
+
+  :where([data-scope="app"]) :where(h1) {
+    max-width: none;
+    letter-spacing: -0.02em;
+    font-size: var(--text-display);
+    line-height: 1.15;
+  }
+
+  :where([data-scope="app"]) :where(h2, h3) {
+    max-width: none;
+    letter-spacing: 0;
+  }
+
+  :where([data-scope="app"]) :where(h2) {
+    font-size: var(--text-section);
+    line-height: 1.25;
+  }
+
+  :where([data-scope="app"]) :where(h3) {
+    font-size: var(--text-title);
+    line-height: 1.3;
+  }
+
+  [data-scope="app"] p:not([class]) {
+    max-width: none;
+  }
+
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+    transition: none;
+  }
+}
+
+/* Dose Material Primitives */
+.dose-paper-grain {
+  background-color: var(--color-paper);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
+}
+
+.dose-window-light {
+  background: linear-gradient(
+    118deg,
+    transparent 12%,
+    color-mix(in oklab, var(--light) 78%, transparent) 24%,
+    transparent 36%,
+    color-mix(in oklab, var(--light) 64%, transparent) 48%,
+    transparent 62%
+  );
+  opacity: 0.72;
+}
+
+.dose-plastic {
+  --t: var(--p-thu);
+  position: relative;
+  border-radius: var(--radius-card);
+  background:
+    linear-gradient(color-mix(in oklab, var(--glint) 34%, transparent), transparent 20%),
+    color-mix(in oklab, var(--t) 62%, transparent);
+  box-shadow:
+    inset 0 1.5px 0 var(--glint),
+    inset 0 -20px 32px -24px color-mix(in oklab, var(--t) 45%, var(--color-ink));
+}
+
+.dose-stamp {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  border: 1.5px solid var(--color-accent);
+  outline: 1.5px solid color-mix(in oklab, var(--color-accent) 45%, transparent);
+  outline-offset: 2px;
+  border-radius: 6px;
+  padding: var(--space-2xs) var(--space-sm);
+  font-family: var(--font-outlier);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-accent-deep);
+  background: color-mix(in oklab, var(--color-accent-soft) 55%, var(--color-surface));
+  transform: rotate(-1.5deg);
+}
+
+/* Tactile moulded buttons */
+.dose-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-xs);
+  min-height: 48px;
+  padding: 0 var(--space-lg);
+  border: 0;
+  border-radius: var(--radius-input);
+  font-family: var(--font-body);
+  font-weight: 500;
+  font-size: var(--text-md);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  background: transparent;
+  color: var(--color-ink);
+  box-shadow:
+    inset 0 1px 0 var(--glint),
+    0 0 0 1px var(--color-rule),
+    0 3px 0 var(--color-rule);
+  transition:
+    background-color var(--dur-short) var(--ease-out),
+    transform var(--dur-micro) var(--ease-out),
+    box-shadow var(--dur-micro) var(--ease-out);
+}
+
+.dose-btn:hover:not(:disabled) {
+  background: var(--color-paper-2);
+}
+
+.dose-btn:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow:
+    inset 0 1px 0 var(--glint),
+    0 0 0 1px var(--color-rule),
+    0 0 0 var(--color-rule);
+}
+
+.dose-btn:disabled,
+.dose-btn[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.dose-btn--primary {
+  background: linear-gradient(var(--color-accent), var(--color-accent-deep));
+  color: var(--color-accent-ink);
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, var(--glint) 40%, transparent),
+    0 0 0 1px var(--color-accent-deep),
+    0 3px 0 var(--color-accent-deep);
+}
+
+.dose-btn--primary:hover:not(:disabled) {
+  background: var(--color-accent-deep);
+}
+
+.dose-btn--primary:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow:
+    0 0 0 1px var(--color-accent-deep),
+    0 0 0 var(--color-accent-deep);
+}
+
+/* Native <dialog> centering & backdrop */
+dialog.dose-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  box-shadow: var(--shadow-lift);
+  max-height: min(86dvh, 46rem);
+  width: calc(100% - 2rem);
+  overflow: hidden;
+}
+
+dialog.dose-dialog::backdrop {
+  background: var(--color-backdrop);
+}
+
+/* Reveal helper that stays visible without JS */
+.js [data-reveal] {
+  opacity: 0;
+  transform: translateY(8px);
+  transition:
+    opacity var(--dur-long) var(--ease-out),
+    transform var(--dur-long) var(--ease-out);
+  transition-delay: calc(var(--i, 0) * 45ms);
+}
+
+.js [data-reveal].is-in {
+  opacity: 1;
+  transform: none;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono {
+  font-family: var(--font-outlier);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (pointer: coarse) {
+  .dose-btn,
+  .app-control {
+    min-height: 48px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .js [data-reveal] {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}

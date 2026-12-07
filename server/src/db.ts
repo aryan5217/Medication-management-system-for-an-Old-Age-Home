@@ -1,0 +1,646 @@
+import { DatabaseSync } from 'node:sqlite';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import bcrypt from 'bcryptjs';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const dataDir = path.resolve(__dirname, '..', 'data');
+const configuredDbPath = process.env.DB_PATH ? path.resolve(process.env.DB_PATH) : path.join(dataDir, 'medicare.db');
+const dbParentDir = path.dirname(configuredDbPath);
+if (!fs.existsSync(dbParentDir)) {
+  fs.mkdirSync(dbParentDir, { recursive: true });
+}
+
+export const db = new DatabaseSync(configuredDbPath);
+
+db.exec('PRAGMA journal_mode = WAL;');
+db.exec('PRAGMA foreign_keys = ON;');
+
+export function initDatabase() {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS staff (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      staff_code TEXT UNIQUE NOT NULL,
+      name TEXT NOT NULL,
+      email TEXT UNIQUE NOT NULL,
+      password_hash TEXT NOT NULL,
+      role TEXT NOT NULL CHECK(role IN ('Administrator', 'Nurse', 'Caregiver', 'Manager')),
+      shift TEXT NOT NULL DEFAULT 'Morning (07:00 - 15:00)',
+      license_no TEXT DEFAULT '',
+      phone TEXT DEFAULT '',
+      photo_url TEXT DEFAULT '',
+      active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS residents (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      resident_code TEXT UNIQUE NOT NULL,
+      full_name TEXT NOT NULL,
+      date_of_birth TEXT NOT NULL,
+      gender TEXT NOT NULL,
+      room_number TEXT NOT NULL,
+      wing TEXT NOT NULL,
+      allergies TEXT DEFAULT 'None documented',
+      conditions TEXT DEFAULT '',
+      emergency_contact_name TEXT NOT NULL,
+      emergency_contact_phone TEXT NOT NULL,
+      primary_physician TEXT NOT NULL,
+      care_notes TEXT DEFAULT '',
+      photo_url TEXT DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Hospitalized', 'Discharged')),
+      admitted_at TEXT NOT NULL DEFAULT (date('now')),
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS inventory (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      med_code TEXT UNIQUE NOT NULL,
+      name TEXT NOT NULL,
+      generic_name TEXT DEFAULT '',
+      category TEXT NOT NULL,
+      strength TEXT NOT NULL,
+      dosage_form TEXT NOT NULL,
+      unit TEXT NOT NULL DEFAULT 'tablets',
+      batch_number TEXT NOT NULL,
+      manufacturer TEXT DEFAULT '',
+      quantity INTEGER NOT NULL DEFAULT 0,
+      reorder_level INTEGER NOT NULL DEFAULT 30,
+      expiry_date TEXT NOT NULL,
+      storage_location TEXT DEFAULT 'Main Dispensary Cabinet',
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS prescriptions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      rx_code TEXT UNIQUE NOT NULL,
+      resident_id INTEGER NOT NULL REFERENCES residents(id) ON DELETE CASCADE,
+      inventory_id INTEGER REFERENCES inventory(id) ON DELETE SET NULL,
+      medicine_name TEXT NOT NULL,
+      dosage TEXT NOT NULL,
+      route TEXT NOT NULL DEFAULT 'Oral',
+      frequency TEXT NOT NULL,
+      schedule_times TEXT NOT NULL,
+      prescribing_doctor TEXT NOT NULL,
+      instructions TEXT DEFAULT '',
+      start_date TEXT NOT NULL,
+      end_date TEXT DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Paused', 'Completed', 'Discontinued')),
+      created_by INTEGER REFERENCES staff(id) ON DELETE SET NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS medication_schedules (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      prescription_id INTEGER NOT NULL REFERENCES prescriptions(id) ON DELETE CASCADE,
+      resident_id INTEGER NOT NULL REFERENCES residents(id) ON DELETE CASCADE,
+      inventory_id INTEGER REFERENCES inventory(id) ON DELETE SET NULL,
+      medicine_name TEXT NOT NULL,
+      dosage TEXT NOT NULL,
+      scheduled_date TEXT NOT NULL,
+      scheduled_time TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'Scheduled' CHECK(status IN ('Scheduled', 'Pending', 'Overdue', 'Administered', 'Refused', 'Withheld')),
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(prescription_id, scheduled_date, scheduled_time)
+    );
+
+    CREATE TABLE IF NOT EXISTS administration_records (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      schedule_id INTEGER UNIQUE REFERENCES medication_schedules(id) ON DELETE SET NULL,
+      prescription_id INTEGER NOT NULL REFERENCES prescriptions(id) ON DELETE CASCADE,
+      resident_id INTEGER NOT NULL REFERENCES residents(id) ON DELETE CASCADE,
+      inventory_id INTEGER REFERENCES inventory(id) ON DELETE SET NULL,
+      medicine_name TEXT NOT NULL,
+      dosage TEXT NOT NULL,
+      scheduled_for TEXT NOT NULL,
+      outcome TEXT NOT NULL CHECK(outcome IN ('Administered', 'Refused', 'Withheld')),
+      administered_at TEXT NOT NULL,
+      administered_by INTEGER REFERENCES staff(id) ON DELETE SET NULL,
+      administered_by_name TEXT NOT NULL,
+      witness_name TEXT DEFAULT '',
+      clinical_notes TEXT DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS notifications (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      type TEXT NOT NULL,
+      severity TEXT NOT NULL CHECK(severity IN ('info', 'warning', 'critical')),
+      title TEXT NOT NULL,
+      message TEXT NOT NULL,
+      entity_type TEXT DEFAULT '',
+      entity_id INTEGER,
+      is_read INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS audit_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      staff_id INTEGER REFERENCES staff(id) ON DELETE SET NULL,
+      staff_name TEXT NOT NULL,
+      staff_role TEXT NOT NULL,
+      action TEXT NOT NULL,
+      entity_type TEXT NOT NULL,
+      entity_id TEXT DEFAULT '',
+      details TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS contact_inquiries (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      organization TEXT DEFAULT '',
+      email TEXT NOT NULL,
+      phone TEXT DEFAULT '',
+      message TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS rate_limits (
+      key TEXT PRIMARY KEY,
+      count INTEGER NOT NULL,
+      reset_at INTEGER NOT NULL
+    );
+  `);
+
+  // Safe schema migrations for existing SQLite databases
+  const ensureColumn = (table: string, column: string, def: string) => {
+    const cols = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+    if (!cols.some((c) => c.name === column)) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${def};`);
+    }
+  };
+  ensureColumn('staff', 'photo_url', "TEXT DEFAULT ''");
+  ensureColumn('residents', 'photo_url', "TEXT DEFAULT ''");
+
+  seedInitialData();
+}
+
+export function formatLocalDate(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function formatLocalTime(d: Date): string {
+  const h = String(d.getHours()).padStart(2, '0');
+  const min = String(d.getMinutes()).padStart(2, '0');
+  return `${h}:${min}`;
+}
+
+export function addDays(date: Date, days: number): Date {
+  const copy = new Date(date);
+  copy.setDate(copy.getDate() + days);
+  return copy;
+}
+
+export function syncSchedulesForDate(targetDate: string) {
+  const activeRx = db
+    .prepare(
+      `SELECT p.*, r.status AS resident_status
+       FROM prescriptions p
+       JOIN residents r ON r.id = p.resident_id
+       WHERE p.status = 'Active'
+         AND r.status = 'Active'
+         AND p.start_date <= ?
+         AND (p.end_date = '' OR p.end_date IS NULL OR p.end_date >= ?)`
+    )
+    .all(targetDate, targetDate) as Array<{
+    id: number;
+    resident_id: number;
+    inventory_id: number | null;
+    medicine_name: string;
+    dosage: string;
+    schedule_times: string;
+  }>;
+
+  const insertSchedule = db.prepare(`
+    INSERT OR IGNORE INTO medication_schedules
+      (prescription_id, resident_id, inventory_id, medicine_name, dosage, scheduled_date, scheduled_time, status)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+
+  const now = new Date();
+  const todayStr = formatLocalDate(now);
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+
+  const graceSetting = db
+    .prepare(`SELECT value FROM settings WHERE key = 'overdue_grace_minutes'`)
+    .get() as { value: string } | undefined;
+  const graceMinutes = graceSetting ? Number(graceSetting.value) || 30 : 30;
+
+  for (const rx of activeRx) {
+    let times: string[] = [];
+    try {
+      times = JSON.parse(rx.schedule_times);
+    } catch {
+      times = [];
+    }
+    for (const t of times) {
+      if (!/^\d{2}:\d{2}$/.test(t)) continue;
+      let initialStatus: 'Scheduled' | 'Pending' | 'Overdue' = 'Scheduled';
+      if (targetDate === todayStr) {
+        const [hh, mm] = t.split(':').map(Number);
+        const schedMinutes = hh * 60 + mm;
+        if (nowMinutes > schedMinutes + graceMinutes) {
+          initialStatus = 'Overdue';
+        } else if (nowMinutes >= schedMinutes - 60) {
+          initialStatus = 'Pending';
+        }
+      }
+      insertSchedule.run(
+        rx.id,
+        rx.resident_id,
+        rx.inventory_id,
+        rx.medicine_name,
+        rx.dosage,
+        targetDate,
+        t,
+        initialStatus
+      );
+    }
+  }
+
+  // Refresh dynamic status transitions for today's unadministered schedules
+  if (targetDate === todayStr) {
+    const openRows = db
+      .prepare(
+        `SELECT id, scheduled_time, status
+         FROM medication_schedules
+         WHERE scheduled_date = ?
+           AND status IN ('Scheduled', 'Pending', 'Overdue')`
+      )
+      .all(todayStr) as Array<{ id: number; scheduled_time: string; status: string }>;
+
+    const updateStmt = db.prepare(`UPDATE medication_schedules SET status = ? WHERE id = ?`);
+    for (const row of openRows) {
+      const [hh, mm] = row.scheduled_time.split(':').map(Number);
+      const schedMinutes = hh * 60 + mm;
+      let nextStatus = 'Scheduled';
+      if (nowMinutes > schedMinutes + graceMinutes) {
+        nextStatus = 'Overdue';
+      } else if (nowMinutes >= schedMinutes - 60) {
+        nextStatus = 'Pending';
+      }
+      if (nextStatus !== row.status) {
+        updateStmt.run(nextStatus, row.id);
+      }
+    }
+  }
+}
+
+export function checkRateLimitPersistent(key: string, maxRequests: number, windowMs: number): boolean {
+  const now = Date.now();
+  db.prepare(`DELETE FROM rate_limits WHERE reset_at <= ?`).run(now);
+  const existing = db.prepare(`SELECT count, reset_at FROM rate_limits WHERE key = ?`).get(key) as
+    | { count: number; reset_at: number }
+    | undefined;
+
+  if (!existing || existing.reset_at <= now) {
+    db.prepare(
+      `INSERT INTO rate_limits (key, count, reset_at)
+       VALUES (?, 1, ?)
+       ON CONFLICT(key) DO UPDATE SET count = 1, reset_at = excluded.reset_at`
+    ).run(key, now + windowMs);
+    return true;
+  }
+
+  if (existing.count >= maxRequests) {
+    return false;
+  }
+
+  db.prepare(`UPDATE rate_limits SET count = count + 1 WHERE key = ?`).run(key);
+  return true;
+}
+
+function seedInitialData() {
+  const defaultSettings: Array<[string, string]> = [
+    ['facility_name', 'Oakridge Senior Living & Care Residence'],
+    ['overdue_grace_minutes', '30'],
+    ['low_stock_threshold_default', '30'],
+    ['expiry_alert_days', '45'],
+    ['care_contact_email', 'careteam@oakridge-medicare.org'],
+    ['care_contact_phone', '+1 (555) 284-9100'],
+  ];
+  const insertSetting = db.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)`);
+  for (const [k, v] of defaultSettings) {
+    insertSetting.run(k, v);
+  }
+
+  const existingStaff = db.prepare(`SELECT COUNT(*) AS count FROM staff`).get() as { count: number };
+  if (existingStaff.count > 0) {
+    // Still ensure today's schedule exists on server startup
+    syncSchedulesForDate(formatLocalDate(new Date()));
+    return;
+  }
+
+  const isProd = process.env.NODE_ENV === 'production';
+  const allowDemoSeed = !isProd && process.env.ALLOW_DEMO_SEED === 'true';
+
+  if (!allowDemoSeed) {
+    const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+    const adminPassword = process.env.ADMIN_PASSWORD;
+    const adminName = process.env.ADMIN_NAME?.trim() || 'Facility Administrator';
+
+    if (adminEmail && adminPassword) {
+      if (adminPassword.length < 12) {
+        throw new Error('FATAL: ADMIN_PASSWORD must be at least 12 characters long when bootstrapping initial administrator.');
+      }
+      const adminHash = bcrypt.hashSync(adminPassword, 12);
+      db.prepare(
+        `INSERT INTO staff (staff_code, name, email, password_hash, role, shift, active)
+         VALUES ('STF-001', ?, ?, ?, 'Administrator', 'Day Shift (08:00 - 16:00)', 1)`
+      ).run(adminName, adminEmail, adminHash);
+      db.prepare(
+        `INSERT INTO audit_logs (staff_id, staff_name, staff_role, action, entity_type, entity_id, details)
+         VALUES (1, ?, 'Administrator', 'ADMIN_BOOTSTRAPPED', 'staff', 'STF-001', 'Initial administrator provisioned from environment configuration.')`
+      ).run(adminName);
+    }
+    return;
+  }
+
+  const demoPassword = process.env.DEMO_SEED_PASSWORD?.trim();
+  if (!demoPassword || demoPassword.length < 8) {
+    throw new Error(
+      'FATAL: DEMO_SEED_PASSWORD (minimum 8 characters) is required when ALLOW_DEMO_SEED=true.'
+    );
+  }
+  const passwordHash = bcrypt.hashSync(demoPassword, 10);
+  const insertStaff = db.prepare(`
+    INSERT INTO staff (staff_code, name, email, password_hash, role, shift, license_no, phone, active)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
+  `);
+
+  insertStaff.run(
+    'STF-001',
+    'Dr. Eleanor Vance',
+    'admin@medicare.org',
+    passwordHash,
+    'Administrator',
+    'Day Shift (08:00 - 16:00)',
+    'ADM-88241',
+    '+1 (555) 284-9101'
+  );
+  insertStaff.run(
+    'STF-002',
+    'Nurse Clara Bennett',
+    'nurse@medicare.org',
+    passwordHash,
+    'Nurse',
+    'Morning (07:00 - 15:00)',
+    'RN-44910',
+    '+1 (555) 284-9102'
+  );
+  insertStaff.run(
+    'STF-003',
+    'Marcus Thorne',
+    'caregiver@medicare.org',
+    passwordHash,
+    'Caregiver',
+    'Evening (15:00 - 23:00)',
+    'CNA-31052',
+    '+1 (555) 284-9103'
+  );
+  insertStaff.run(
+    'STF-004',
+    'Hannah Sterling',
+    'manager@medicare.org',
+    passwordHash,
+    'Manager',
+    'Day Shift (08:00 - 16:00)',
+    'MGR-19404',
+    '+1 (555) 284-9104'
+  );
+
+  const insertResident = db.prepare(`
+    INSERT INTO residents (
+      resident_code, full_name, date_of_birth, gender, room_number, wing,
+      allergies, conditions, emergency_contact_name, emergency_contact_phone,
+      primary_physician, care_notes, status, admitted_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Active', ?)
+  `);
+
+  const residentSeeds = [
+    ['RES-1001', 'Arthur Pendelton', '1941-04-12', 'Male', '104-A', 'East Wing', 'Penicillin', 'Hypertension, Type 2 Diabetes', 'Claire Pendelton (Daughter)', '+1 (555) 391-4420', 'Dr. Julian Mercer', 'Prefers warm water with morning tablets. Check blood pressure prior to beta-blocker.', '2024-03-14'],
+    ['RES-1002', 'Margaret Holloway', '1938-09-23', 'Female', '108-B', 'East Wing', 'Sulfa drugs', 'Atrial Fibrillation, Osteoarthritis', 'David Holloway (Son)', '+1 (555) 482-1904', 'Dr. Priya Nair', 'Requires gentle reminder during afternoon round; monitor INR weekly.', '2023-11-02'],
+    ['RES-1003', 'Walter Brooks', '1944-01-19', 'Male', '202-A', 'West Wing', 'None documented', 'COPD, Mild Cognitive Impairment', 'Sandra Brooks (Spouse)', '+1 (555) 619-3302', 'Dr. Julian Mercer', 'Assist with inhaler spacer technique; sits upright for 15 minutes after dose.', '2024-07-09'],
+    ['RES-1004', 'Evelyn Vance-Miller', '1939-06-30', 'Female', '205-C', 'West Wing', 'Aspirin, Latex', 'Hypothyroidism, Hyperlipidemia', 'Thomas Miller (Son)', '+1 (555) 704-8821', 'Dr. Samuel Osei', 'Thyroid tablet must be given at least 30 minutes before breakfast.', '2024-01-20'],
+    ['RES-1005', 'Harriet Foster', '1936-12-08', 'Female', '301-A', 'Memory Care', 'Codeine', 'Moderate Dementia, Hypertension', 'Emily Foster (Niece)', '+1 (555) 831-0045', 'Dr. Priya Nair', 'Calm verbal reassurance before administration. Avoid crushing enteric-coated tablets.', '2023-08-18'],
+    ['RES-1006', 'George Alvarez', '1942-08-05', 'Male', '112-A', 'East Wing', 'Iodine contrast', 'Chronic Kidney Disease (Stage 2), Gout', 'Elena Alvarez (Daughter)', '+1 (555) 923-5519', 'Dr. Samuel Osei', 'Encourage hydration throughout the day.', '2025-01-11'],
+    ['RES-1007', 'Dorothy Kim', '1940-03-27', 'Female', '209-B', 'West Wing', 'None documented', 'Osteoporosis, GERD', 'Michael Kim (Son)', '+1 (555) 210-7743', 'Dr. Julian Mercer', 'Administer proton pump inhibitor prior to morning meal.', '2024-09-05'],
+    ['RES-1008', 'Bernard Okafor', '1937-11-15', 'Male', '304-B', 'Memory Care', 'Peanuts', 'Heart Failure (Stable), Insomnia', 'Grace Okafor (Daughter)', '+1 (555) 649-1180', 'Dr. Priya Nair', 'Monitor ankle edema and evening restlessness.', '2024-05-28'],
+  ];
+
+  for (const r of residentSeeds) {
+    insertResident.run(...r);
+  }
+
+  const today = new Date();
+  const in20Days = formatLocalDate(addDays(today, 20));
+  const in120Days = formatLocalDate(addDays(today, 120));
+  const in240Days = formatLocalDate(addDays(today, 240));
+  const in340Days = formatLocalDate(addDays(today, 340));
+
+  const insertInv = db.prepare(`
+    INSERT INTO inventory (
+      med_code, name, generic_name, category, strength, dosage_form, unit,
+      batch_number, manufacturer, quantity, reorder_level, expiry_date, storage_location
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+
+  const invSeeds = [
+    ['MED-2001', 'Lisinopril', 'Lisinopril', 'Cardiovascular', '10 mg', 'Tablet', 'tablets', 'BTH-8492A', 'Sandoz Care', 142, 40, in240Days, 'Cabinet A — Shelf 1'],
+    ['MED-2002', 'Metformin XR', 'Metformin Hydrochloride', 'Endocrine', '500 mg', 'Extended-Release Tablet', 'tablets', 'BTH-7710M', 'Teva Pharma', 118, 45, in340Days, 'Cabinet A — Shelf 2'],
+    ['MED-2003', 'Apixaban', 'Apixaban', 'Anticoagulant', '5 mg', 'Tablet', 'tablets', 'BTH-5531P', 'Bristol Care', 24, 35, in120Days, 'Cabinet B — Controlled'],
+    ['MED-2004', 'Levothyroxine', 'Levothyroxine Sodium', 'Thyroid', '50 mcg', 'Tablet', 'tablets', 'BTH-9012L', 'Abbott Health', 96, 30, in240Days, 'Cabinet A — Shelf 3'],
+    ['MED-2005', 'Atorvastatin', 'Atorvastatin Calcium', 'Lipid Lowering', '20 mg', 'Tablet', 'tablets', 'BTH-6104C', 'Pfizer Labs', 155, 40, in340Days, 'Cabinet B — Shelf 1'],
+    ['MED-2006', 'Tiotropium Inhaler', 'Tiotropium Bromide', 'Respiratory', '18 mcg', 'Dry Powder Capsule', 'capsules', 'BTH-3380R', 'Boehringer', 18, 25, in20Days, 'Cabinet C — Respiratory'],
+    ['MED-2007', 'Omeprazole', 'Omeprazole', 'Gastrointestinal', '20 mg', 'Delayed-Release Capsule', 'capsules', 'BTH-4490G', 'Dr. Reddy Labs', 88, 30, in240Days, 'Cabinet B — Shelf 2'],
+    ['MED-2008', 'Furosemide', 'Furosemide', 'Diuretic', '40 mg', 'Tablet', 'tablets', 'BTH-2219D', 'Accord Pharma', 74, 30, in120Days, 'Cabinet A — Shelf 1'],
+    ['MED-2009', 'Donepezil', 'Donepezil Hydrochloride', 'Cognitive Care', '10 mg', 'Tablet', 'tablets', 'BTH-1140N', 'Eisai Pharma', 62, 25, in240Days, 'Memory Care Cart'],
+    ['MED-2010', 'Allopurinol', 'Allopurinol', 'Metabolic', '100 mg', 'Tablet', 'tablets', 'BTH-6682U', 'Mylan Care', 105, 30, in340Days, 'Cabinet B — Shelf 3'],
+  ];
+
+  for (const inv of invSeeds) {
+    insertInv.run(...inv);
+  }
+
+  const thirtyDaysAgo = formatLocalDate(addDays(today, -30));
+  const insertRx = db.prepare(`
+    INSERT INTO prescriptions (
+      rx_code, resident_id, inventory_id, medicine_name, dosage, route, frequency,
+      schedule_times, prescribing_doctor, instructions, start_date, end_date, status, created_by
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', 'Active', 1)
+  `);
+
+  // Choose times spanning morning, midday, evening, and night so every viewing hour has Scheduled, Pending, and Overdue items!
+  const rxSeeds = [
+    ['RX-3001', 1, 1, 'Lisinopril 10 mg', '1 Tablet (10 mg)', 'Oral', 'Once Daily', JSON.stringify(['08:00']), 'Dr. Julian Mercer', 'Check blood pressure before dosing.', thirtyDaysAgo],
+    ['RX-3002', 1, 2, 'Metformin XR 500 mg', '1 Tablet (500 mg)', 'Oral', 'Twice Daily', JSON.stringify(['08:30', '20:00']), 'Dr. Julian Mercer', 'Administer immediately after meal.', thirtyDaysAgo],
+    ['RX-3003', 2, 3, 'Apixaban 5 mg', '1 Tablet (5 mg)', 'Oral', 'Twice Daily', JSON.stringify(['09:00', '21:00']), 'Dr. Priya Nair', 'Monitor for bruising or bleeding.', thirtyDaysAgo],
+    ['RX-3004', 3, 6, 'Tiotropium Inhaler 18 mcg', '1 Capsule inhaled', 'Inhalation', 'Once Daily', JSON.stringify(['09:30']), 'Dr. Julian Mercer', 'Use HandiHaler device; rinse mouth after.', thirtyDaysAgo],
+    ['RX-3005', 4, 4, 'Levothyroxine 50 mcg', '1 Tablet (50 mcg)', 'Oral', 'Once Daily', JSON.stringify(['07:00']), 'Dr. Samuel Osei', 'Give on empty stomach 30 min prior to breakfast.', thirtyDaysAgo],
+    ['RX-3006', 4, 5, 'Atorvastatin 20 mg', '1 Tablet (20 mg)', 'Oral', 'Once Daily (Evening)', JSON.stringify(['21:30']), 'Dr. Samuel Osei', 'Administer in the evening.', thirtyDaysAgo],
+    ['RX-3007', 5, 9, 'Donepezil 10 mg', '1 Tablet (10 mg)', 'Oral', 'Once Daily (Night)', JSON.stringify(['22:00']), 'Dr. Priya Nair', 'Administer at bedtime with small sip of water.', thirtyDaysAgo],
+    ['RX-3008', 5, 1, 'Lisinopril 10 mg', '1 Tablet (10 mg)', 'Oral', 'Once Daily', JSON.stringify(['14:00']), 'Dr. Priya Nair', 'Verify sitting blood pressure.', thirtyDaysAgo],
+    ['RX-3009', 6, 10, 'Allopurinol 100 mg', '1 Tablet (100 mg)', 'Oral', 'Twice Daily', JSON.stringify(['10:00', '22:30']), 'Dr. Samuel Osei', 'Give with full glass of water after food.', thirtyDaysAgo],
+    ['RX-3010', 7, 7, 'Omeprazole 20 mg', '1 Capsule (20 mg)', 'Oral', 'Once Daily', JSON.stringify(['07:30']), 'Dr. Julian Mercer', 'Swallow whole before breakfast.', thirtyDaysAgo],
+    ['RX-3011', 8, 8, 'Furosemide 40 mg', '1 Tablet (40 mg)', 'Oral', 'Twice Daily', JSON.stringify(['08:00', '16:00']), 'Dr. Priya Nair', 'Avoid late night dosing to protect sleep.', thirtyDaysAgo],
+    ['RX-3012', 8, 5, 'Atorvastatin 20 mg', '1 Tablet (20 mg)', 'Oral', 'Once Daily', JSON.stringify(['23:00']), 'Dr. Priya Nair', 'Evening cardiac maintenance dose.', thirtyDaysAgo],
+  ];
+
+  for (const rx of rxSeeds) {
+    insertRx.run(...rx);
+  }
+
+  // Generate 6 past days of schedules + realistic historical administration records (for reports/charts/history)
+  const insertAdmin = db.prepare(`
+    INSERT INTO administration_records (
+      schedule_id, prescription_id, resident_id, inventory_id, medicine_name, dosage,
+      scheduled_for, outcome, administered_at, administered_by, administered_by_name, clinical_notes
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  const updateSchedStatus = db.prepare(`UPDATE medication_schedules SET status = ? WHERE id = ?`);
+
+  for (let offset = -6; offset <= -1; offset++) {
+    const pastDate = formatLocalDate(addDays(today, offset));
+    syncSchedulesForDate(pastDate);
+
+    const rows = db
+      .prepare(`SELECT * FROM medication_schedules WHERE scheduled_date = ? ORDER BY id`)
+      .all(pastDate) as Array<{
+      id: number;
+      prescription_id: number;
+      resident_id: number;
+      inventory_id: number | null;
+      medicine_name: string;
+      dosage: string;
+      scheduled_date: string;
+      scheduled_time: string;
+    }>;
+
+    rows.forEach((row, idx) => {
+      // Deterministic mix of outcomes across past days
+      let outcome: 'Administered' | 'Refused' | 'Withheld' | 'Overdue' = 'Administered';
+      if ((idx + Math.abs(offset)) % 17 === 0) outcome = 'Refused';
+      else if ((idx + Math.abs(offset)) % 23 === 0) outcome = 'Withheld';
+      else if ((idx + Math.abs(offset)) % 19 === 0) outcome = 'Overdue';
+
+      updateSchedStatus.run(outcome, row.id);
+
+      if (outcome !== 'Overdue') {
+        const staffIdx = idx % 2 === 0 ? 2 : 3;
+        const staffName = staffIdx === 2 ? 'Nurse Clara Bennett' : 'Marcus Thorne';
+        const note =
+          outcome === 'Administered'
+            ? 'Taken smoothly with water. Resident comfortable.'
+            : outcome === 'Refused'
+            ? 'Resident declined dose; physician notified.'
+            : 'Withheld per clinical parameter check.';
+
+        insertAdmin.run(
+          row.id,
+          row.prescription_id,
+          row.resident_id,
+          row.inventory_id,
+          row.medicine_name,
+          row.dosage,
+          `${row.scheduled_date} ${row.scheduled_time}`,
+          outcome,
+          `${row.scheduled_date}T${row.scheduled_time}:00`,
+          staffIdx,
+          staffName,
+          note
+        );
+      }
+    });
+  }
+
+  // Generate today's schedule dynamically — leave due/upcoming/overdue open, and optionally mark only very early 07:00 dose as Administered so dashboard immediately shows realistic live activity!
+  const todayStr = formatLocalDate(today);
+  syncSchedulesForDate(todayStr);
+
+  const earlyTodayRows = db
+    .prepare(
+      `SELECT * FROM medication_schedules
+       WHERE scheduled_date = ? AND scheduled_time <= '07:30'
+       ORDER BY scheduled_time ASC`
+    )
+    .all(todayStr) as Array<{
+    id: number;
+    prescription_id: number;
+    resident_id: number;
+    inventory_id: number | null;
+    medicine_name: string;
+    dosage: string;
+    scheduled_date: string;
+    scheduled_time: string;
+  }>;
+
+  const nowHour = today.getHours();
+  if (nowHour >= 8) {
+    for (const row of earlyTodayRows) {
+      updateSchedStatus.run('Administered', row.id);
+      insertAdmin.run(
+        row.id,
+        row.prescription_id,
+        row.resident_id,
+        row.inventory_id,
+        row.medicine_name,
+        row.dosage,
+        `${row.scheduled_date} ${row.scheduled_time}`,
+        'Administered',
+        `${row.scheduled_date}T${row.scheduled_time}:00`,
+        2,
+        'Nurse Clara Bennett',
+        'Early morning pre-breakfast round completed.'
+      );
+    }
+  }
+
+  // Seed initial actionable notifications
+  const insertNotif = db.prepare(`
+    INSERT INTO notifications (type, severity, title, message, entity_type, entity_id, is_read)
+    VALUES (?, ?, ?, ?, ?, ?, 0)
+  `);
+  insertNotif.run(
+    'low_stock',
+    'warning',
+    'Low Stock Alert: Apixaban 5 mg',
+    'Remaining quantity (24 tablets) is below the reorder threshold of 35 tablets.',
+    'inventory',
+    3
+  );
+  insertNotif.run(
+    'expiry',
+    'critical',
+    'Expiry Approaching: Tiotropium Inhaler 18 mcg',
+    'Batch BTH-3380R expires within 20 days. Arrange pharmacy replacement.',
+    'inventory',
+    6
+  );
+  insertNotif.run(
+    'system',
+    'info',
+    'Daily Medication Round Synchronized',
+    'All active resident prescriptions have been scheduled for today.',
+    'schedule',
+    null
+  );
+
+  // Seed initial audit log
+  db.prepare(`
+    INSERT INTO audit_logs (staff_id, staff_name, staff_role, action, entity_type, entity_id, details)
+    VALUES (1, 'Dr. Eleanor Vance', 'Administrator', 'SYSTEM_INITIALIZED', 'system', 'init', 'Facility baseline records and daily MAR schedule initialized.')
+  `).run();
+}
