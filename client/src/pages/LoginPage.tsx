@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, ChevronDown, ChevronUp, Eye, EyeOff, Loader2, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, Loader2, ShieldCheck } from 'lucide-react';
 import { Logo } from '../components/Logo';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../api/client';
@@ -15,10 +15,21 @@ const roleRedirectMap: Record<StaffRole, string> = {
   Family: '/app/family',
 };
 
-const isDemoMode = import.meta.env.VITE_DEMO_MODE === 'true';
-const demoSeedPassword = (import.meta.env.VITE_DEMO_PASSWORD as string | undefined) || '';
+interface DemoAccountInfo {
+  role: string;
+  email: string;
+  code: string;
+}
 
-const demoStaffCredentials = [
+interface PublicConfigResponse {
+  demoMode: boolean;
+  notificationMode?: 'simulated' | 'live';
+  demoAccounts?: DemoAccountInfo[];
+}
+
+const isBuildDemoMode = import.meta.env.VITE_DEMO_MODE === 'true';
+
+const fallbackDemoStaffCredentials: DemoAccountInfo[] = [
   { role: 'Administrator', email: 'admin@medicare.org', code: 'STF-001' },
   { role: 'Nurse', email: 'nurse@medicare.org', code: 'STF-002' },
   { role: 'Caregiver', email: 'caregiver@medicare.org', code: 'STF-003' },
@@ -42,7 +53,30 @@ export const LoginPage: React.FC = () => {
   const [resetEmail, setResetEmail] = useState('');
   const [resetStatus, setResetStatus] = useState('');
   const [resetLoading, setResetLoading] = useState(false);
-  const [showDirectory, setShowDirectory] = useState(false);
+  const [serverDemoConfig, setServerDemoConfig] = useState<PublicConfigResponse>({ demoMode: false });
+
+  useEffect(() => {
+    let mounted = true;
+    api
+      .get<PublicConfigResponse>('/public/config')
+      .then(({ data }) => {
+        if (mounted && data) {
+          setServerDemoConfig(data);
+        }
+      })
+      .catch(() => {
+        // Ignore public config fetch failures and keep strict non-demo default
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const isDemoMode = serverDemoConfig.demoMode || isBuildDemoMode;
+  const demoStaffCredentials =
+    serverDemoConfig.demoAccounts && serverDemoConfig.demoAccounts.length > 0
+      ? serverDemoConfig.demoAccounts
+      : fallbackDemoStaffCredentials;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -276,47 +310,36 @@ export const LoginPage: React.FC = () => {
             </form>
           )}
 
-          {/* Development-only Demo Quick-Fill (gated behind VITE_DEMO_MODE=true) */}
+          {/* Explicit Demo Mode email directory (enabled via server DEMO_MODE=true or dev VITE_DEMO_MODE=true; never exposes passwords) */}
           {isDemoMode && (
             <div className="mt-7 pt-4 border-t border-rule">
-              <button
-                type="button"
-                onClick={() => setShowDirectory((prev) => !prev)}
-                className="w-full flex items-center justify-between text-xs font-medium text-muted hover:text-ink transition-colors duration-micro whitespace-nowrap"
-              >
+              <div className="flex items-center justify-between text-xs font-medium text-ink">
                 <span>Demo accounts (6 roles)</span>
-                {showDirectory ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-              </button>
+                <span className="font-mono text-[11px] text-accent">Simulated notifications</span>
+              </div>
 
-              {showDirectory && (
-                <div className="mt-3 space-y-2">
-                  <p className="text-xs text-muted">
-                    {demoSeedPassword
-                      ? 'Development quick-fill uses your local VITE_DEMO_PASSWORD setting.'
-                      : 'Select a role to fill the work email, then enter your local DEMO_SEED_PASSWORD (or set VITE_DEMO_PASSWORD in client/.env.local).'}
-                  </p>
-                  <div className="grid grid-cols-1 gap-1.5">
-                    {demoStaffCredentials.map((cred) => (
-                      <button
-                        key={cred.code}
-                        type="button"
-                        onClick={() => {
-                          setIdentifier(cred.email);
-                          if (demoSeedPassword) {
-                            setPassword(demoSeedPassword);
-                          }
-                          setForgotOpen(false);
-                          setError('');
-                        }}
-                        className="flex items-center justify-between rounded-input border border-rule bg-surface hover:border-accent px-3.5 py-2.5 text-left text-xs transition-colors duration-micro"
-                      >
-                        <span className="font-medium text-ink">{cred.role}</span>
-                        <span className="font-mono text-xs text-accent">{cred.email}</span>
-                      </button>
-                    ))}
-                  </div>
+              <div className="mt-2.5 space-y-2">
+                <p className="text-xs text-muted">
+                  Select any role below to fill its work email, then enter the configured demo password to sign in.
+                </p>
+                <div className="grid grid-cols-1 gap-1.5">
+                  {demoStaffCredentials.map((cred) => (
+                    <button
+                      key={cred.code}
+                      type="button"
+                      onClick={() => {
+                        setIdentifier(cred.email);
+                        setForgotOpen(false);
+                        setError('');
+                      }}
+                      className="flex items-center justify-between rounded-input border border-rule bg-surface hover:border-accent px-3.5 py-2.5 text-left text-xs transition-colors duration-micro"
+                    >
+                      <span className="font-medium text-ink">{cred.role}</span>
+                      <span className="font-mono text-xs text-accent">{cred.email}</span>
+                    </button>
+                  ))}
                 </div>
-              )}
+              </div>
             </div>
           )}
         </main>

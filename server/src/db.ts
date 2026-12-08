@@ -23,6 +23,10 @@ export function getDatabasePath(): string {
   return configuredDbPath;
 }
 
+export function isExplicitDemoMode(): boolean {
+  return process.env.DEMO_MODE?.trim().toLowerCase() === 'true';
+}
+
 export function closeDatabase() {
   try {
     db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
@@ -527,7 +531,57 @@ export function checkRateLimitPersistent(key: string, maxRequests: number, windo
   return true;
 }
 
+const DEMO_STAFF_EMAILS = [
+  'admin@medicare.org',
+  'nurse@medicare.org',
+  'caregiver@medicare.org',
+  'manager@medicare.org',
+  'doctor@medicare.org',
+  'family@medicare.org',
+] as const;
+
+const NON_EMPTY_CHECK_TABLES = [
+  'staff',
+  'residents',
+  'inventory',
+  'prescriptions',
+  'medication_schedules',
+  'administration_records',
+  'notifications',
+  'audit_logs',
+  'contact_inquiries',
+  'family_resident_links',
+  'notification_deliveries',
+  'missed_dose_escalations',
+] as const;
+
+function getPopulatedEntityTables(): Array<{ table: string; count: number }> {
+  const populated: Array<{ table: string; count: number }> = [];
+  for (const table of NON_EMPTY_CHECK_TABLES) {
+    const row = db.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get() as { count: number };
+    if (row.count > 0) {
+      populated.push({ table, count: row.count });
+    }
+  }
+  return populated;
+}
+
 function seedInitialData() {
+  const isProd = process.env.NODE_ENV === 'production';
+  const explicitDemoMode = isExplicitDemoMode();
+  const devDemoSeed = !isProd && process.env.ALLOW_DEMO_SEED === 'true';
+  const allowDemoSeed = explicitDemoMode || devDemoSeed;
+
+  // Fail fast when explicit DEMO_MODE=true is enabled without a valid DEMO_SEED_PASSWORD (never log its value)
+  if (explicitDemoMode) {
+    const configuredDemoPass = process.env.DEMO_SEED_PASSWORD?.trim();
+    if (!configuredDemoPass || configuredDemoPass.length < 8) {
+      throw new Error(
+        'FATAL: DEMO_SEED_PASSWORD (minimum 8 characters) is required when DEMO_MODE=true.'
+      );
+    }
+  }
+
   const defaultSettings: Array<[string, string]> = [
     ['facility_name', 'Oakridge Senior Living & Care Residence'],
     ['overdue_grace_minutes', '30'],
@@ -545,15 +599,39 @@ function seedInitialData() {
     insertSetting.run(k, v);
   }
 
-  const existingStaff = db.prepare(`SELECT COUNT(*) AS count FROM staff`).get() as { count: number };
-  if (existingStaff.count > 0) {
-    // Still ensure today's schedule exists on server startup
-    syncSchedulesForDate(formatLocalDate(new Date()));
+  const populatedTables = getPopulatedEntityTables();
+  if (populatedTables.length > 0) {
+    const hasStaff = populatedTables.some((t) => t.table === 'staff');
+    if (hasStaff) {
+      // Ensure today's schedule exists on server startup
+      syncSchedulesForDate(formatLocalDate(new Date()));
+    }
+
+    if (explicitDemoMode) {
+      const demoEmailCountRow = db
+        .prepare(
+          `SELECT COUNT(*) AS count FROM staff WHERE lower(email) IN (${DEMO_STAFF_EMAILS.map(() => '?').join(', ')})`
+        )
+        .get(...DEMO_STAFF_EMAILS) as { count: number };
+
+      if (demoEmailCountRow.count === DEMO_STAFF_EMAILS.length) {
+        console.info(
+          '[demo] DEMO_MODE=true: Existing SQLite database already contains the 6 demo staff accounts; skipping re-seed (idempotent).'
+        );
+      } else {
+        const summary = populatedTables.map((t) => `${t.table}(${t.count})`).join(', ');
+        console.warn(
+          `[demo] DEMO_MODE=true: Database is NOT fresh/empty (existing records found in: ${summary}). ` +
+            'Skipping full demo seeding — existing database files and records are never overwritten or deleted automatically. ' +
+            'Safe recovery procedure if you intended a clean demo database: ' +
+            '(1) Back up the existing database first if needed (npm run backup:db); ' +
+            '(2) Point DB_PATH to a fresh SQLite path or manually remove the disposable test DB file; ' +
+            '(3) Restart with DEMO_MODE=true and DEMO_SEED_PASSWORD configured (min 8 chars).'
+        );
+      }
+    }
     return;
   }
-
-  const isProd = process.env.NODE_ENV === 'production';
-  const allowDemoSeed = !isProd && process.env.ALLOW_DEMO_SEED === 'true';
 
   if (!allowDemoSeed) {
     const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
@@ -580,10 +658,13 @@ function seedInitialData() {
   const demoPassword = process.env.DEMO_SEED_PASSWORD?.trim();
   if (!demoPassword || demoPassword.length < 8) {
     throw new Error(
-      'FATAL: DEMO_SEED_PASSWORD (minimum 8 characters) is required when ALLOW_DEMO_SEED=true.'
+      `FATAL: DEMO_SEED_PASSWORD (minimum 8 characters) is required when ${explicitDemoMode ? 'DEMO_MODE=true' : 'ALLOW_DEMO_SEED=true'}.`
     );
   }
   const passwordHash = bcrypt.hashSync(demoPassword, 10);
+
+  db.exec('BEGIN IMMEDIATE;');
+  try {
   const insertStaff = db.prepare(`
     INSERT INTO staff (staff_code, name, email, password_hash, role, shift, license_no, phone, active)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
@@ -885,4 +966,16 @@ function seedInitialData() {
     INSERT INTO audit_logs (staff_id, staff_name, staff_role, action, entity_type, entity_id, details)
     VALUES (1, 'Dr. Eleanor Vance', 'Administrator', 'SYSTEM_INITIALIZED', 'system', 'init', 'Facility baseline records and daily MAR schedule initialized.')
   `).run();
+
+    db.exec('COMMIT;');
+  } catch (err) {
+    db.exec('ROLLBACK;');
+    throw err;
+  }
+
+  if (explicitDemoMode) {
+    console.info(
+      '[demo] DEMO_MODE=true: Initialized fresh SQLite database with synthetic demo dataset (6 staff roles, 8 residents, inventory, prescriptions, schedules, and MAR history).'
+    );
+  }
 }

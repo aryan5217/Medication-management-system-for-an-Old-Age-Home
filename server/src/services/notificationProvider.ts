@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { db } from '../db.js';
+import { db, isExplicitDemoMode } from '../db.js';
 import { logAudit } from '../middleware/auth.js';
 
 export type NotificationChannel = 'in_app' | 'whatsapp' | 'sms';
@@ -25,7 +25,11 @@ export interface MessagingProviderAdapter {
   sendSms(to: string, body: string): Promise<ProviderSendResult>;
 }
 
-function getEffectiveNotificationMode(): 'simulated' | 'live' {
+export function getEffectiveNotificationMode(): 'simulated' | 'live' {
+  // Always force simulated notifications in explicit DEMO_MODE so no external SMS/WhatsApp ever leaves the sandbox
+  if (isExplicitDemoMode()) {
+    return 'simulated';
+  }
   const isProd = process.env.NODE_ENV === 'production';
   const envMode = process.env.NOTIFICATION_MODE?.trim().toLowerCase();
   // Never send real external WhatsApp or SMS messages outside explicit production live mode
@@ -101,6 +105,14 @@ export class TwilioMessagingProvider implements MessagingProviderAdapter {
   }
 
   async sendWhatsApp(to: string, body: string): Promise<ProviderSendResult> {
+    if (isExplicitDemoMode()) {
+      return {
+        ok: false,
+        mode: 'simulated',
+        providerName: this.providerName,
+        error: 'Live WhatsApp delivery is blocked while DEMO_MODE=true.',
+      };
+    }
     const credErr = this.validateCredentials('whatsapp');
     if (credErr) {
       return { ok: false, mode: 'live', providerName: this.providerName, error: credErr };
@@ -146,6 +158,14 @@ export class TwilioMessagingProvider implements MessagingProviderAdapter {
   }
 
   async sendSms(to: string, body: string): Promise<ProviderSendResult> {
+    if (isExplicitDemoMode()) {
+      return {
+        ok: false,
+        mode: 'simulated',
+        providerName: this.providerName,
+        error: 'Live SMS delivery is blocked while DEMO_MODE=true.',
+      };
+    }
     const credErr = this.validateCredentials('sms');
     if (credErr) {
       return { ok: false, mode: 'live', providerName: this.providerName, error: credErr };
@@ -193,6 +213,14 @@ export class MetaWhatsAppProvider implements MessagingProviderAdapter {
   readonly providerName = 'MetaWhatsAppCloudAdapter';
 
   async sendWhatsApp(to: string, body: string): Promise<ProviderSendResult> {
+    if (isExplicitDemoMode()) {
+      return {
+        ok: false,
+        mode: 'simulated',
+        providerName: this.providerName,
+        error: 'Live WhatsApp delivery is blocked while DEMO_MODE=true.',
+      };
+    }
     const phoneId = process.env.WHATSAPP_CLOUD_PHONE_ID?.trim();
     const token = process.env.WHATSAPP_CLOUD_TOKEN?.trim();
     if (!phoneId || !token) {

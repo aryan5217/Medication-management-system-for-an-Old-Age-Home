@@ -1,7 +1,30 @@
 import { Router } from 'express';
-import { checkRateLimitPersistent, db } from '../db.js';
+import { checkRateLimitPersistent, db, isExplicitDemoMode } from '../db.js';
+import { getEffectiveNotificationMode } from '../services/notificationProvider.js';
 
 const router = Router();
+
+const DEMO_ACCOUNTS_DIRECTORY = [
+  { role: 'Administrator', email: 'admin@medicare.org', code: 'STF-001' },
+  { role: 'Nurse', email: 'nurse@medicare.org', code: 'STF-002' },
+  { role: 'Caregiver', email: 'caregiver@medicare.org', code: 'STF-003' },
+  { role: 'Manager', email: 'manager@medicare.org', code: 'STF-004' },
+  { role: 'Doctor', email: 'doctor@medicare.org', code: 'STF-005' },
+  { role: 'Family', email: 'family@medicare.org', code: 'STF-006' },
+] as const;
+
+router.get('/config', (_req, res) => {
+  if (!isExplicitDemoMode()) {
+    res.json({ demoMode: false });
+    return;
+  }
+
+  res.json({
+    demoMode: true,
+    notificationMode: getEffectiveNotificationMode(),
+    demoAccounts: DEMO_ACCOUNTS_DIRECTORY,
+  });
+});
 
 router.post('/contact', (req, res) => {
   if (!checkRateLimitPersistent(`contact:${req.ip || 'local'}`, 10, 15 * 60 * 1000)) {

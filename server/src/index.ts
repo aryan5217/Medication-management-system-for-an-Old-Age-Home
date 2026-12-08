@@ -28,6 +28,7 @@ startEscalationScheduler();
 
 const app = express();
 const PORT = Number(process.env.PORT) || 4000;
+const HOST = process.env.HOST?.trim() || '0.0.0.0';
 const isProd = process.env.NODE_ENV === 'production';
 app.set('trust proxy', 1);
 
@@ -35,6 +36,8 @@ const configuredOrigins = (process.env.CORS_ORIGIN || '')
   .split(',')
   .map((o) => o.trim())
   .filter(Boolean);
+
+const renderExternalOrigin = process.env.RENDER_EXTERNAL_URL?.trim();
 
 const devDefaultOrigins = [
   'http://localhost:5173',
@@ -44,7 +47,13 @@ const devDefaultOrigins = [
 ];
 
 const allowedOrigins = new Set(
-  configuredOrigins.length > 0 ? configuredOrigins : isProd ? [] : devDefaultOrigins
+  configuredOrigins.length > 0
+    ? configuredOrigins
+    : isProd
+    ? renderExternalOrigin
+      ? [renderExternalOrigin]
+      : []
+    : devDefaultOrigins
 );
 
 app.disable('x-powered-by');
@@ -140,8 +149,8 @@ app.use((err: unknown, _req: express.Request, res: express.Response, _next: expr
   }
 });
 
-const server = app.listen(PORT, () => {
-  console.log(`MEDICARE server running on http://localhost:${PORT}`);
+const server = app.listen(PORT, HOST, () => {
+  console.log(`MEDICARE server running on http://${HOST}:${PORT}`);
 });
 
 let shuttingDown = false;
