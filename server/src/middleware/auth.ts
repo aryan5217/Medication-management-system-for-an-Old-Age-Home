@@ -3,7 +3,13 @@ import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { db } from '../db.js';
 
-export type StaffRole = 'Administrator' | 'Nurse' | 'Caregiver' | 'Manager';
+export type StaffRole =
+  | 'Administrator'
+  | 'Nurse'
+  | 'Caregiver'
+  | 'Manager'
+  | 'Doctor'
+  | 'Family';
 
 export interface AuthUser {
   id: number;

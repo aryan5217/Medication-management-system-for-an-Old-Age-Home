@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { AdministrationRecord, Prescription, Resident } from '../types';
 import { StatusBadge } from '../components/StatusBadge';
+import { FoodTimingBadge } from '../components/FoodTimingBadge';
 import { Modal } from '../components/Modal';
 import { Avatar } from '../components/Avatar';
 import { PhotoUploadField } from '../components/PhotoUploadField';
@@ -625,10 +626,17 @@ export const ResidentsPage: React.FC = () => {
               ) : (
                 <div className="space-y-2">
                   {detailData.prescriptions.map((rx) => (
-                    <div key={rx.id} className="flex items-center justify-between gap-3 rounded-input border border-rule bg-surface px-3.5 py-2.5">
-                      <div>
+                    <div key={rx.id} className="flex items-start justify-between gap-3 rounded-input border border-rule bg-surface px-3.5 py-2.5">
+                      <div className="space-y-1">
                         <p className="font-medium text-ink">{rx.medicine_name} ({rx.dosage})</p>
                         <p className="text-muted">{rx.frequency} • {rx.prescribing_doctor}</p>
+                        <FoodTimingBadge
+                          foodTiming={rx.food_timing}
+                          label={rx.food_timing_label}
+                          reminder={rx.food_timing_reminder}
+                          needsReview={rx.needs_food_review}
+                          showReminder
+                        />
                       </div>
                       <StatusBadge status={rx.status} />
                     </div>

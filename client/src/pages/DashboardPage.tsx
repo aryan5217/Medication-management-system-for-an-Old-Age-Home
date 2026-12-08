@@ -22,6 +22,7 @@ import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { ScheduleDose } from '../types';
 import { StatusBadge } from '../components/StatusBadge';
+import { FoodTimingBadge } from '../components/FoodTimingBadge';
 import { Avatar } from '../components/Avatar';
 import { DoseAdminModal } from '../components/DoseAdminModal';
 import { DashboardSkeleton } from '../components/Skeleton';
@@ -48,6 +49,10 @@ interface DashboardData {
     status: string;
     resident_name: string;
     room_number: string;
+    food_timing?: string;
+    food_timing_label?: string;
+    food_timing_reminder?: string;
+    needs_food_review?: boolean;
   }>;
   overdueAlerts: Array<{
     id: number;
@@ -55,6 +60,18 @@ interface DashboardData {
     scheduled_time: string;
     resident_name: string;
     room_number: string;
+  }>;
+  activeEscalations?: Array<{
+    id: number;
+    resident_name: string;
+    room_number: string;
+    medicine_name: string;
+    dosage: string;
+    scheduled_for: string;
+    current_stage: 1 | 2 | 3;
+    caregiver_name?: string | null;
+    nurse_name?: string | null;
+    doctor_name?: string | null;
   }>;
   inventoryAlerts: Array<{
     id: number;
@@ -206,9 +223,14 @@ export const DashboardPage: React.FC = () => {
       sortable: true,
       sortValue: (item) => item.medicine_name,
       render: (item) => (
-        <div>
+        <div className="space-y-1">
           <p className="font-medium text-ink">{item.medicine_name}</p>
           <p className="text-xs text-muted">{item.route}</p>
+          <FoodTimingBadge
+            foodTiming={item.food_timing}
+            label={item.food_timing_label}
+            needsReview={item.needs_food_review}
+          />
         </div>
       ),
     },
@@ -237,7 +259,7 @@ export const DashboardPage: React.FC = () => {
       align: 'right',
       render: (item) => {
         const canRecord =
-          item.status === 'Scheduled' || item.status === 'Pending' || item.status === 'Overdue';
+          item.status === 'Scheduled' || item.status === 'Pending' || item.status === 'Overdue' || item.status === 'Missed';
         return canRecord ? (
           <Button variant="primary" size="sm" onClick={() => setSelectedDose(item)}>
             Record
@@ -277,6 +299,49 @@ export const DashboardPage: React.FC = () => {
           </Link>
         </div>
       </div>
+
+      {/* Prominent Active Missed-Dose Escalation Alert Banner */}
+      {data.activeEscalations && data.activeEscalations.length > 0 && (
+        <section
+          aria-label="Active Missed-Dose Escalations"
+          className="rounded-card border border-error/45 bg-error-soft p-4 space-y-2.5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-error-ink font-display font-bold text-sm">
+              <AlertCircle className="h-4 w-4 text-error shrink-0" />
+              <span>
+                Active missed-dose escalations ({data.activeEscalations.length})
+              </span>
+            </div>
+            <Link
+              to="/app/escalations"
+              className="text-xs font-medium text-error-ink underline hover:opacity-80"
+            >
+              Open Escalation Panel
+            </Link>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            {data.activeEscalations.slice(0, 4).map((esc) => (
+              <div
+                key={esc.id}
+                className="rounded-input border border-error/30 bg-surface px-3.5 py-2.5 text-xs flex items-start justify-between gap-2"
+              >
+                <div>
+                  <p className="font-medium text-ink">
+                    {esc.resident_name} (Rm {esc.room_number}): {esc.medicine_name}
+                  </p>
+                  <p className="text-muted font-mono text-[11px] mt-0.5">
+                    Scheduled {esc.scheduled_for} · Caregiver: {esc.caregiver_name || 'Pending'}
+                  </p>
+                </div>
+                <span className="shrink-0 rounded-pill bg-error-soft text-error-ink px-2 py-0.5 font-mono text-[11px] font-medium">
+                  Stage {esc.current_stage}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Interactive KPI Strip */}
       <section className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4" aria-label="Daily Metrics">
@@ -354,7 +419,7 @@ export const DashboardPage: React.FC = () => {
               }
               renderMobileCard={(item) => {
                 const canRecord =
-                  item.status === 'Scheduled' || item.status === 'Pending' || item.status === 'Overdue';
+                  item.status === 'Scheduled' || item.status === 'Pending' || item.status === 'Overdue' || item.status === 'Missed';
                 return (
                   <div className="space-y-3">
                     <div className="flex items-start justify-between gap-3">
@@ -527,17 +592,26 @@ export const DashboardPage: React.FC = () => {
                 {data.upcomingReminders.map((rem) => (
                   <div
                     key={rem.id}
-                    className="flex items-center justify-between gap-3 rounded-input bg-paper-2 px-3.5 py-2.5"
+                    className="rounded-input bg-paper-2 px-3.5 py-2.5 space-y-1.5"
                   >
-                    <div className="min-w-0">
-                      <p className="text-xs font-medium text-ink truncate">{rem.resident_name}</p>
-                      <p className="text-xs text-muted truncate">
-                        {rem.medicine_name}, Rm <span className="font-mono">{rem.room_number}</span>
-                      </p>
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-xs font-medium text-ink truncate">{rem.resident_name}</p>
+                        <p className="text-xs text-muted truncate">
+                          {rem.medicine_name}, Rm <span className="font-mono">{rem.room_number}</span>
+                        </p>
+                      </div>
+                      <span className="font-mono text-xs font-medium text-accent shrink-0 tabular-nums">
+                        {rem.scheduled_time}
+                      </span>
                     </div>
-                    <span className="font-mono text-xs font-medium text-accent shrink-0 tabular-nums">
-                      {rem.scheduled_time}
-                    </span>
+                    <FoodTimingBadge
+                      foodTiming={rem.food_timing}
+                      label={rem.food_timing_label}
+                      reminder={rem.food_timing_reminder}
+                      needsReview={rem.needs_food_review}
+                      showReminder
+                    />
                   </div>
                 ))}
               </div>

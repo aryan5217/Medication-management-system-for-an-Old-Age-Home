@@ -1,9 +1,9 @@
 import { Router } from 'express';
 import { addDays, db, formatLocalDate, syncSchedulesForDate } from '../db.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
 
 const router = Router();
-router.use(requireAuth);
+router.use(requireAuth, requireRole('Administrator', 'Manager', 'Nurse', 'Doctor'));
 
 router.get('/', (req, res) => {
   const days = Math.min(30, Math.max(7, Number(req.query.days) || 7));

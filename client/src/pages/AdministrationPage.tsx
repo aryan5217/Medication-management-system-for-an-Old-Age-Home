@@ -4,6 +4,7 @@ import { api } from '../api/client';
 import { useToast } from '../context/ToastContext';
 import { ScheduleDose } from '../types';
 import { StatusBadge } from '../components/StatusBadge';
+import { FoodTimingBadge } from '../components/FoodTimingBadge';
 import { Avatar } from '../components/Avatar';
 import { DoseAdminModal } from '../components/DoseAdminModal';
 import { TableSkeleton } from '../components/Skeleton';
@@ -27,10 +28,10 @@ export const AdministrationPage: React.FC = () => {
         params: { date: todayStr },
       });
       const open = data.schedules.filter((s) =>
-        ['Overdue', 'Pending', 'Scheduled'].includes(s.status)
+        ['Overdue', 'Missed', 'Pending', 'Scheduled'].includes(s.status)
       );
       open.sort((a, b) => {
-        const rank: Record<string, number> = { Overdue: 1, Pending: 2, Scheduled: 3 };
+        const rank: Record<string, number> = { Overdue: 1, Missed: 1, Pending: 2, Scheduled: 3 };
         return (rank[a.status] || 4) - (rank[b.status] || 4) || a.scheduled_time.localeCompare(b.scheduled_time);
       });
       setQueue(open);
@@ -152,6 +153,15 @@ export const AdministrationPage: React.FC = () => {
                           <p className="text-xs text-muted">
                             {dose.dosage}, {dose.route}
                           </p>
+                          <div className="pt-1">
+                            <FoodTimingBadge
+                              foodTiming={dose.food_timing}
+                              label={dose.food_timing_label}
+                              reminder={dose.food_timing_reminder}
+                              needsReview={dose.needs_food_review}
+                              showReminder
+                            />
+                          </div>
                           {dose.instructions && (
                             <p className="text-xs text-ink-2 pt-1.5 mt-1 border-t border-rule">
                               {dose.instructions}

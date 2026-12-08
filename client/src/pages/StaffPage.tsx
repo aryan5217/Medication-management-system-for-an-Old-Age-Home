@@ -190,6 +190,8 @@ export const StaffPage: React.FC = () => {
           <option value="Nurse">Nurse</option>
           <option value="Caregiver">Caregiver</option>
           <option value="Manager">Manager</option>
+          <option value="Doctor">Doctor</option>
+          <option value="Family">Family</option>
         </select>
       ),
     },
@@ -294,6 +296,8 @@ export const StaffPage: React.FC = () => {
                     <option value="Nurse">Nurse</option>
                     <option value="Caregiver">Caregiver</option>
                     <option value="Manager">Manager</option>
+                    <option value="Doctor">Doctor</option>
+                    <option value="Family">Family</option>
                   </select>
                 </div>
                 <div className="flex items-center justify-between gap-2">
@@ -367,6 +371,8 @@ export const StaffPage: React.FC = () => {
                 <option value="Caregiver">Caregiver</option>
                 <option value="Manager">Manager</option>
                 <option value="Administrator">Administrator</option>
+                <option value="Doctor">Doctor</option>
+                <option value="Family">Family</option>
               </select>
             </div>
             <div>

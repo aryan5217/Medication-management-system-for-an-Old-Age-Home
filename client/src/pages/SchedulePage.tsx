@@ -4,6 +4,7 @@ import { api } from '../api/client';
 import { useToast } from '../context/ToastContext';
 import { ScheduleDose } from '../types';
 import { StatusBadge } from '../components/StatusBadge';
+import { FoodTimingBadge } from '../components/FoodTimingBadge';
 import { Avatar } from '../components/Avatar';
 import { DoseAdminModal } from '../components/DoseAdminModal';
 import { TableSkeleton } from '../components/Skeleton';
@@ -74,7 +75,7 @@ export const SchedulePage: React.FC = () => {
         key: 'status',
         label: 'Status',
         searchable: false,
-        options: ['Overdue', 'Pending', 'Scheduled', 'Administered', 'Refused', 'Withheld'].map((status) => ({
+        options: ['Overdue', 'Missed', 'Pending', 'Scheduled', 'Administered', 'Refused', 'Withheld', 'Cancelled'].map((status) => ({
           value: status,
           label: status,
           meta: `${schedules.filter((s) => s.status === status).length}`,
@@ -201,11 +202,22 @@ export const SchedulePage: React.FC = () => {
     },
     {
       key: 'instructions',
-      header: 'Instructions',
+      header: 'Food timing & instructions',
       render: (s) => (
-        <span className="text-xs text-muted max-w-[220px] block truncate" title={s.instructions || 'Standard protocol'}>
-          {s.instructions || 'Standard protocol'}
-        </span>
+        <div className="space-y-1 max-w-[260px]">
+          <FoodTimingBadge
+            foodTiming={s.food_timing}
+            label={s.food_timing_label}
+            reminder={s.food_timing_reminder}
+            needsReview={s.needs_food_review}
+            showReminder
+          />
+          {s.instructions && (
+            <span className="text-xs text-muted block truncate" title={s.instructions}>
+              {s.instructions}
+            </span>
+          )}
+        </div>
       ),
     },
     {
@@ -220,7 +232,7 @@ export const SchedulePage: React.FC = () => {
       header: 'Action',
       align: 'right',
       render: (s) => {
-        const canRecord = s.status === 'Scheduled' || s.status === 'Pending' || s.status === 'Overdue';
+        const canRecord = s.status === 'Scheduled' || s.status === 'Pending' || s.status === 'Overdue' || s.status === 'Missed';
         return canRecord ? (
           <Button variant="primary" size="sm" onClick={() => setSelectedDose(s)}>
             Record dose
@@ -292,11 +304,13 @@ export const SchedulePage: React.FC = () => {
         >
           <option value="All">All statuses</option>
           <option value="Overdue">Overdue</option>
+          <option value="Missed">Missed</option>
           <option value="Pending">Pending (due soon)</option>
           <option value="Scheduled">Scheduled</option>
           <option value="Administered">Administered</option>
           <option value="Refused">Refused</option>
           <option value="Withheld">Withheld</option>
+          <option value="Cancelled">Cancelled</option>
         </select>
       </div>
 
@@ -340,7 +354,7 @@ export const SchedulePage: React.FC = () => {
             />
           }
           renderMobileCard={(s) => {
-            const canRecord = s.status === 'Scheduled' || s.status === 'Pending' || s.status === 'Overdue';
+            const canRecord = s.status === 'Scheduled' || s.status === 'Pending' || s.status === 'Overdue' || s.status === 'Missed';
             return (
               <div className="space-y-3">
                 <div className="flex items-start justify-between gap-3">
@@ -355,14 +369,23 @@ export const SchedulePage: React.FC = () => {
                   </div>
                   <StatusBadge status={s.status} />
                 </div>
-                <div className="flex items-center justify-between text-xs rounded-input bg-paper-2 px-3 py-2.5">
-                  <div>
-                    <p className="font-medium text-ink">{s.medicine_name}</p>
-                    <p className="text-muted">{s.dosage}</p>
+                <div className="space-y-1.5 text-xs rounded-input bg-paper-2 px-3 py-2.5">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="font-medium text-ink">{s.medicine_name}</p>
+                      <p className="text-muted">{s.dosage}</p>
+                    </div>
+                    <span className="font-mono font-medium text-ink tabular-nums">
+                      {s.scheduled_time}
+                    </span>
                   </div>
-                  <span className="font-mono font-medium text-ink tabular-nums">
-                    {s.scheduled_time}
-                  </span>
+                  <FoodTimingBadge
+                    foodTiming={s.food_timing}
+                    label={s.food_timing_label}
+                    reminder={s.food_timing_reminder}
+                    needsReview={s.needs_food_review}
+                    showReminder
+                  />
                 </div>
                 {canRecord ? (
                   <Button variant="primary" size="sm" className="w-full" onClick={() => setSelectedDose(s)}>

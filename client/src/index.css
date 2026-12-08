@@ -236,3 +236,18 @@ dialog.dose-dialog::backdrop {
     transition: none;
   }
 }
+
+@media print {
+  aside,
+  header,
+  .no-print {
+    display: none !important;
+  }
+
+  main,
+  [data-scope="app"] {
+    background: var(--color-paper) !important;
+    color: var(--color-ink) !important;
+    padding: 0 !important;
+  }
+}

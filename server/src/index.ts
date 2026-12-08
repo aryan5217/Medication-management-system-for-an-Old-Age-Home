@@ -17,8 +17,14 @@ import staffRoutes from './routes/staff.js';
 import settingsRoutes from './routes/settings.js';
 import publicRoutes from './routes/public.js';
 import uploadRoutes, { uploadsDir } from './routes/uploads.js';
+import familyRoutes from './routes/family.js';
+import doctorReportsRoutes from './routes/doctorReports.js';
+import mealSchedulesRoutes from './routes/mealSchedules.js';
+import escalationRoutes from './routes/escalations.js';
+import { startEscalationScheduler } from './services/escalationService.js';
 
 initDatabase();
+startEscalationScheduler();
 
 const app = express();
 const PORT = Number(process.env.PORT) || 4000;
@@ -92,6 +98,10 @@ app.use('/api/reports', reportRoutes);
 app.use('/api/staff', staffRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/uploads', uploadRoutes);
+app.use('/api/family', familyRoutes);
+app.use('/api/doctor-reports', doctorReportsRoutes);
+app.use('/api/meal-schedules', mealSchedulesRoutes);
+app.use('/api/escalations', escalationRoutes);
 
 // Serve built client static bundle in production if present
 const __filename = fileURLToPath(import.meta.url);

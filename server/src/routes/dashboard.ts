@@ -1,14 +1,18 @@
 import { Router } from 'express';
 import { addDays, db, formatLocalDate, syncSchedulesForDate } from '../db.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
+import { describeFoodTiming, getMealSchedules } from '../services/foodTiming.js';
+import { evaluateMissedDoseEscalations } from '../services/escalationService.js';
 
 const router = Router();
-router.use(requireAuth);
+router.use(requireAuth, requireRole('Administrator', 'Manager', 'Nurse', 'Caregiver', 'Doctor'));
 
-router.get('/', (_req, res) => {
+router.get('/', async (_req, res) => {
   const today = new Date();
   const todayStr = formatLocalDate(today);
   syncSchedulesForDate(todayStr);
+  await evaluateMissedDoseEscalations(today);
+  const meals = getMealSchedules();
 
   const residentCountRow = db
     .prepare(`SELECT COUNT(*) AS count FROM residents WHERE status = 'Active'`)
@@ -37,7 +41,7 @@ router.get('/', (_req, res) => {
     withheld: number | null;
   };
 
-  const todaySchedule = db
+  const todayScheduleRaw = db
     .prepare(
       `SELECT
          ms.id,
@@ -57,6 +61,8 @@ router.get('/', (_req, res) => {
          r.photo_url AS resident_photo_url,
          p.instructions,
          p.route,
+         p.food_timing,
+         p.food_timing_minutes,
          i.quantity AS stock_quantity,
          i.unit AS stock_unit,
          ar.outcome AS recorded_outcome,
@@ -72,15 +78,26 @@ router.get('/', (_req, res) => {
        ORDER BY
          CASE ms.status
            WHEN 'Overdue' THEN 1
+           WHEN 'Missed' THEN 1
            WHEN 'Pending' THEN 2
            WHEN 'Scheduled' THEN 3
            ELSE 4
          END,
          ms.scheduled_time ASC`
     )
-    .all(todayStr);
+    .all(todayStr) as Array<{
+    scheduled_time: string;
+    food_timing: string;
+    food_timing_minutes: number | null;
+    [k: string]: unknown;
+  }>;
 
-  const upcomingReminders = db
+  const todaySchedule = todayScheduleRaw.map((row) => ({
+    ...row,
+    ...describeFoodTiming(row.food_timing, row.food_timing_minutes, row.scheduled_time, meals),
+  }));
+
+  const upcomingRemindersRaw = db
     .prepare(
       `SELECT
          ms.id,
@@ -89,15 +106,28 @@ router.get('/', (_req, res) => {
          ms.scheduled_time,
          ms.status,
          r.full_name AS resident_name,
-         r.room_number
+         r.room_number,
+         p.food_timing,
+         p.food_timing_minutes
        FROM medication_schedules ms
        JOIN residents r ON r.id = ms.resident_id
+       JOIN prescriptions p ON p.id = ms.prescription_id
        WHERE ms.scheduled_date = ?
          AND ms.status IN ('Pending', 'Scheduled')
        ORDER BY ms.scheduled_time ASC
        LIMIT 5`
     )
-    .all(todayStr);
+    .all(todayStr) as Array<{
+    scheduled_time: string;
+    food_timing: string;
+    food_timing_minutes: number | null;
+    [k: string]: unknown;
+  }>;
+
+  const upcomingReminders = upcomingRemindersRaw.map((row) => ({
+    ...row,
+    ...describeFoodTiming(row.food_timing, row.food_timing_minutes, row.scheduled_time, meals),
+  }));
 
   const overdueAlerts = db
     .prepare(
@@ -180,6 +210,23 @@ router.get('/', (_req, res) => {
     upcoming: row.upcoming || 0,
   }));
 
+  const activeEscalations = db
+    .prepare(
+      `SELECT e.id, e.schedule_id, e.resident_id, e.medicine_name, e.dosage, e.scheduled_for,
+              e.current_stage, e.stage1_triggered_at, e.stage2_due_at, e.stage3_due_at,
+              r.full_name AS resident_name, r.room_number,
+              cg.name AS caregiver_name, nu.name AS nurse_name, dr.name AS doctor_name
+       FROM missed_dose_escalations e
+       JOIN residents r ON r.id = e.resident_id
+       LEFT JOIN staff cg ON cg.id = e.assigned_caregiver_id
+       LEFT JOIN staff nu ON nu.id = e.assigned_nurse_id
+       LEFT JOIN staff dr ON dr.id = e.assigned_doctor_id
+       WHERE e.status = 'Active'
+       ORDER BY e.current_stage DESC, e.id DESC
+       LIMIT 10`
+    )
+    .all();
+
   res.json({
     date: todayStr,
     summary: {
@@ -191,10 +238,12 @@ router.get('/', (_req, res) => {
       overdueDoses: todayStats.overdue || 0,
       refusedDoses: todayStats.refused || 0,
       withheldDoses: todayStats.withheld || 0,
+      activeEscalations: activeEscalations.length,
     },
     todaySchedule,
     upcomingReminders,
     overdueAlerts,
+    activeEscalations,
     inventoryAlerts,
     recentActivity,
     adherenceTrend,

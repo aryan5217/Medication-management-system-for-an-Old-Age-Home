@@ -1,9 +1,10 @@
 import { Router } from 'express';
 import { db, formatLocalDate, syncSchedulesForDate } from '../db.js';
-import { AuthedRequest, logAudit, requireAuth } from '../middleware/auth.js';
+import { AuthedRequest, logAudit, requireAuth, requireRole } from '../middleware/auth.js';
+import { describeFoodTiming, getMealSchedules } from '../services/foodTiming.js';
 
 const router = Router();
-router.use(requireAuth);
+router.use(requireAuth, requireRole('Administrator', 'Manager', 'Nurse', 'Caregiver', 'Doctor'));
 
 router.get('/', (req, res) => {
   const {
@@ -42,6 +43,7 @@ router.get('/', (req, res) => {
     params.push(q, q, q);
   }
 
+  const meals = getMealSchedules();
   const rows = db
     .prepare(
       `SELECT
@@ -55,6 +57,8 @@ router.get('/', (req, res) => {
          p.instructions,
          p.route,
          p.prescribing_doctor,
+         p.food_timing,
+         p.food_timing_minutes,
          i.quantity AS stock_quantity,
          i.unit AS stock_unit,
          ar.outcome AS recorded_outcome,
@@ -69,9 +73,19 @@ router.get('/', (req, res) => {
        WHERE ${clauses.join(' AND ')}
        ORDER BY ms.scheduled_time ASC, r.room_number ASC`
     )
-    .all(...params);
+    .all(...params) as Array<{
+    scheduled_time: string;
+    food_timing: string;
+    food_timing_minutes: number | null;
+    [k: string]: unknown;
+  }>;
 
-  res.json({ date, schedules: rows });
+  const schedules = rows.map((row) => ({
+    ...row,
+    ...describeFoodTiming(row.food_timing, row.food_timing_minutes, row.scheduled_time, meals),
+  }));
+
+  res.json({ date, schedules });
 });
 
 router.post('/sync', (req: AuthedRequest, res) => {

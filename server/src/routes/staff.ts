@@ -29,7 +29,7 @@ router.post('/', requireRole('Administrator', 'Manager'), (req: AuthedRequest, r
     photo_url?: string;
   };
 
-  if (!name?.trim() || !email?.trim() || !password || password.length < 8 || !role || !['Administrator', 'Nurse', 'Caregiver', 'Manager'].includes(role)) {
+  if (!name?.trim() || !email?.trim() || !password || password.length < 8 || !role || !['Administrator', 'Nurse', 'Caregiver', 'Manager', 'Doctor', 'Family'].includes(role)) {
     res.status(400).json({ error: 'Name, valid email, role, and a password of at least 8 characters are required.' });
     return;
   }

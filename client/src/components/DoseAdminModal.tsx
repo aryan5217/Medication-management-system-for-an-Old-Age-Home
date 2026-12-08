@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2, ShieldAlert, UserCheck } from 'lucide-reac
 import { Modal } from './Modal';
 import { Avatar } from './Avatar';
 import { Button } from './ui/Button';
+import { FoodTimingBadge } from './FoodTimingBadge';
 import { ScheduleDose } from '../types';
 import { api } from '../api/client';
 import { useToast } from '../context/ToastContext';
@@ -134,6 +135,15 @@ export const DoseAdminModal: React.FC<DoseAdminModalProps> = ({ dose, onClose, o
                 </strong>
               </span>
             )}
+          </div>
+          <div className="pt-1">
+            <FoodTimingBadge
+              foodTiming={dose.food_timing}
+              label={dose.food_timing_label}
+              reminder={dose.food_timing_reminder}
+              needsReview={dose.needs_food_review}
+              showReminder
+            />
           </div>
           {dose.instructions && (
             <p className="text-xs text-ink bg-surface border border-rule rounded-input px-3 py-2">

@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useState } from 'react';
 import { api } from '../api/client';
+import { useAuth } from './AuthContext';
 
 interface AlertBadgeContextValue {
   unreadCount: number;
@@ -10,11 +11,18 @@ interface AlertBadgeContextValue {
 const AlertBadgeContext = createContext<AlertBadgeContextValue | undefined>(undefined);
 
 export const AlertBadgeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user } = useAuth();
   const [unreadCount, setUnreadCount] = useState(0);
   const [facilityName, setFacilityName] = useState('Oakridge Senior Living');
 
   const refreshMeta = useCallback(async () => {
+    if (!user) return;
     try {
+      if (user.role === 'Family') {
+        const famRes = await api.get<{ missedDoses: unknown[] }>('/family/overview');
+        setUnreadCount(famRes.data.missedDoses?.length || 0);
+        return;
+      }
       const [notifRes, settingsRes] = await Promise.all([
         api.get<{
           notifications: Array<{ is_read: number }>;
@@ -31,7 +39,7 @@ export const AlertBadgeProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     } catch {
       // Ignore transient background meta fetch failure
     }
-  }, []);
+  }, [user]);
 
   return (
     <AlertBadgeContext.Provider value={{ unreadCount, facilityName, refreshMeta }}>

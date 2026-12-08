@@ -16,6 +16,7 @@ export const SettingsPage: React.FC = () => {
   const { showToast } = useToast();
   const { refreshMeta } = useAlertBadge();
   const isAdminOrManager = user?.role === 'Administrator' || user?.role === 'Manager';
+  const isStaff = user?.role !== 'Family';
 
   const [facilitySettings, setFacilitySettings] = useState({
     facility_name: '',
@@ -37,6 +38,7 @@ export const SettingsPage: React.FC = () => {
   }, [user?.photo_url]);
 
   const loadAll = useCallback(async () => {
+    if (!isStaff) return;
     try {
       const sRes = await api.get<{ settings: Record<string, string> }>('/settings');
       setFacilitySettings((prev) => ({ ...prev, ...sRes.data.settings }));
@@ -48,7 +50,7 @@ export const SettingsPage: React.FC = () => {
     } catch {
       showToast('error', 'Failed to load settings');
     }
-  }, [isAdminOrManager, showToast]);
+  }, [isAdminOrManager, isStaff, showToast]);
 
   useEffect(() => {
     loadAll();
@@ -194,21 +196,23 @@ export const SettingsPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="rounded-card border border-rule bg-surface p-6 space-y-4">
-          <div className="flex items-center gap-2">
-            <UserCircle className="h-4 w-4 text-accent" />
-            <h2 className="font-display text-base font-bold text-ink">
-              My staff photo
-            </h2>
+        {isStaff && (
+          <div className="rounded-card border border-rule bg-surface p-6 space-y-4">
+            <div className="flex items-center gap-2">
+              <UserCircle className="h-4 w-4 text-accent" />
+              <h2 className="font-display text-base font-bold text-ink">
+                My staff photo
+              </h2>
+            </div>
+            <PhotoUploadField
+              name={user?.name || 'Staff'}
+              photoUrl={myPhoto}
+              onChange={handlePhotoChange}
+              prefix="staff"
+              label={`${user?.name || ''} (${user?.role || ''})`}
+            />
           </div>
-          <PhotoUploadField
-            name={user?.name || 'Staff'}
-            photoUrl={myPhoto}
-            onChange={handlePhotoChange}
-            prefix="staff"
-            label={`${user?.name || ''} (${user?.role || ''})`}
-          />
-        </div>
+        )}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

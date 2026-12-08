@@ -11,6 +11,8 @@ const roleRedirectMap: Record<StaffRole, string> = {
   Manager: '/app/dashboard',
   Nurse: '/app/dashboard',
   Caregiver: '/app/schedule',
+  Doctor: '/app/doctor-reports',
+  Family: '/app/family',
 };
 
 const isDemoMode = import.meta.env.VITE_DEMO_MODE === 'true';
@@ -21,6 +23,8 @@ const demoStaffCredentials = [
   { role: 'Nurse', email: 'nurse@medicare.org', code: 'STF-002' },
   { role: 'Caregiver', email: 'caregiver@medicare.org', code: 'STF-003' },
   { role: 'Manager', email: 'manager@medicare.org', code: 'STF-004' },
+  { role: 'Doctor', email: 'doctor@medicare.org', code: 'STF-005' },
+  { role: 'Family', email: 'family@medicare.org', code: 'STF-006' },
 ];
 
 export const LoginPage: React.FC = () => {
@@ -280,7 +284,7 @@ export const LoginPage: React.FC = () => {
                 onClick={() => setShowDirectory((prev) => !prev)}
                 className="w-full flex items-center justify-between text-xs font-medium text-muted hover:text-ink transition-colors duration-micro whitespace-nowrap"
               >
-                <span>Demo accounts (4 roles)</span>
+                <span>Demo accounts (6 roles)</span>
                 {showDirectory ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
               </button>
 

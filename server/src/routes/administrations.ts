@@ -1,9 +1,11 @@
 import { Router } from 'express';
 import { db, formatLocalDate, formatLocalTime, syncSchedulesForDate } from '../db.js';
-import { AuthedRequest, logAudit, requireAuth } from '../middleware/auth.js';
+import { AuthedRequest, logAudit, requireAuth, requireRole } from '../middleware/auth.js';
+import { resolveEscalationsForSchedule } from '../services/escalationService.js';
+import { dispatchFamilyResidentNotification } from '../services/notificationProvider.js';
 
 const router = Router();
-router.use(requireAuth);
+router.use(requireAuth, requireRole('Administrator', 'Manager', 'Nurse', 'Caregiver', 'Doctor'));
 
 router.get('/', (req, res) => {
   const { search = '', outcome = '', residentId = '', fromDate = '', toDate = '' } = req.query as Record<string, string>;
@@ -53,7 +55,7 @@ router.get('/', (req, res) => {
   res.json({ records });
 });
 
-router.post('/', (req: AuthedRequest, res) => {
+router.post('/', requireRole('Administrator', 'Manager', 'Nurse', 'Caregiver'), async (req: AuthedRequest, res) => {
   const {
     schedule_id,
     outcome,
@@ -246,6 +248,8 @@ router.post('/', (req: AuthedRequest, res) => {
     }
 
     syncSchedulesForDate(formatLocalDate(new Date()));
+    // Stop any active missed-dose escalation chain atomically inside the MAR transaction
+    resolveEscalationsForSchedule(sched.id, req.user!, `Resolved via MAR outcome: ${outcome}`);
     logAudit(
       req.user!,
       'DOSE_RECORDED',
@@ -271,6 +275,17 @@ router.post('/', (req: AuthedRequest, res) => {
       return;
     }
     throw err;
+  }
+
+  // Dispatch deduplicated family notification when administered
+  if (outcome === 'Administered') {
+    await dispatchFamilyResidentNotification({
+      eventKey: `mar-admin:${sched.id}`,
+      residentId: sched.resident_id,
+      eventType: 'dose_administered',
+      medicationName: sched.medicine_name,
+      doseInfo: `${sched.dosage} @ ${sched.scheduled_time}`,
+    });
   }
 
   const created = db.prepare(`SELECT * FROM administration_records WHERE id = ?`).get(newRecordId);

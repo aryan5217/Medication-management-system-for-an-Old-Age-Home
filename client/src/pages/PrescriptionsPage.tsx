@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { InventoryItem, Prescription, Resident } from '../types';
 import { StatusBadge } from '../components/StatusBadge';
+import { FoodTimingBadge } from '../components/FoodTimingBadge';
 import { Modal } from '../components/Modal';
 import { TableSkeleton } from '../components/Skeleton';
 import { Button } from '../components/ui/Button';
@@ -33,7 +34,11 @@ function parseTimes(raw: string): string[] {
 export const PrescriptionsPage: React.FC = () => {
   const { user } = useAuth();
   const { showToast } = useToast();
-  const canAuthorize = user?.role === 'Administrator' || user?.role === 'Manager' || user?.role === 'Nurse';
+  const canAuthorize =
+    user?.role === 'Administrator' ||
+    user?.role === 'Manager' ||
+    user?.role === 'Nurse' ||
+    user?.role === 'Doctor';
 
   const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
   const [residents, setResidents] = useState<Resident[]>([]);
@@ -58,6 +63,8 @@ export const PrescriptionsPage: React.FC = () => {
     timesText: '08:00',
     prescribing_doctor: '',
     instructions: '',
+    food_timing: 'unspecified',
+    food_timing_minutes: '',
     start_date: getLocalDateString(),
     end_date: '',
     status: 'Active' as Prescription['status'],
@@ -100,6 +107,8 @@ export const PrescriptionsPage: React.FC = () => {
       timesText: '08:00',
       prescribing_doctor: residents[0]?.primary_physician || '',
       instructions: '',
+      food_timing: 'unspecified',
+      food_timing_minutes: '',
       start_date: getLocalDateString(),
       end_date: '',
       status: 'Active',
@@ -121,6 +130,8 @@ export const PrescriptionsPage: React.FC = () => {
       timesText: (times.length ? times : ['08:00']).join(', '),
       prescribing_doctor: rx.prescribing_doctor,
       instructions: rx.instructions || '',
+      food_timing: rx.food_timing || 'unspecified',
+      food_timing_minutes: rx.food_timing_minutes ? String(rx.food_timing_minutes) : '',
       start_date: rx.start_date,
       end_date: rx.end_date || '',
       status: rx.status,
@@ -172,6 +183,8 @@ export const PrescriptionsPage: React.FC = () => {
         schedule_times,
         prescribing_doctor: form.prescribing_doctor.trim(),
         instructions: form.instructions.trim(),
+        food_timing: form.food_timing,
+        food_timing_minutes: form.food_timing_minutes ? Number(form.food_timing_minutes) : null,
         start_date: form.start_date,
         end_date: form.end_date,
         status: form.status,
@@ -218,9 +231,14 @@ export const PrescriptionsPage: React.FC = () => {
       key: 'medication',
       header: 'Medication & dose',
       render: (rx) => (
-        <div>
+        <div className="space-y-1">
           <p className="font-medium text-ink">{rx.medicine_name}</p>
           <p className="text-xs text-muted">{rx.dosage} • {rx.route}</p>
+          <FoodTimingBadge
+            foodTiming={rx.food_timing}
+            label={rx.food_timing_label}
+            needsReview={rx.needs_food_review}
+          />
         </div>
       ),
     },
@@ -522,6 +540,34 @@ export const PrescriptionsPage: React.FC = () => {
                 <option value="Completed">Completed</option>
                 <option value="Discontinued">Discontinued</option>
               </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-ink mb-1">Food-timing instruction</label>
+              <select
+                value={form.food_timing}
+                onChange={(e) => setForm({ ...form, food_timing: e.target.value })}
+                aria-label="Food-timing instruction"
+                className={inputClass}
+              >
+                <option value="unspecified">Not specified (flag for review)</option>
+                <option value="before_food">Before food</option>
+                <option value="after_food">After food</option>
+                <option value="with_food">With food</option>
+                <option value="empty_stomach">Empty stomach</option>
+                <option value="no_restriction">No food restriction</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-ink mb-1">Meal offset minutes (optional)</label>
+              <input
+                type="number"
+                min={5}
+                max={120}
+                value={form.food_timing_minutes}
+                onChange={(e) => setForm({ ...form, food_timing_minutes: e.target.value })}
+                placeholder="e.g. 30"
+                className={`${inputClass} font-mono`}
+              />
             </div>
           </div>
 

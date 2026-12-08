@@ -1,9 +1,12 @@
 import { Router } from 'express';
 import { db, formatLocalDate, syncSchedulesForDate } from '../db.js';
 import { AuthedRequest, logAudit, requireAuth, requireRole } from '../middleware/auth.js';
+import { describeFoodTiming, getMealSchedules, normalizeFoodTiming } from '../services/foodTiming.js';
+import { dispatchFamilyResidentNotification } from '../services/notificationProvider.js';
+import { cancelEscalationsForSchedule } from '../services/escalationService.js';
 
 const router = Router();
-router.use(requireAuth);
+router.use(requireAuth, requireRole('Administrator', 'Manager', 'Nurse', 'Caregiver', 'Doctor'));
 
 router.get('/', (req, res) => {
   const { search = '', status = '', residentId = '' } = req.query as Record<string, string>;
@@ -25,6 +28,7 @@ router.get('/', (req, res) => {
   }
 
   const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+  const meals = getMealSchedules();
   const rows = db
     .prepare(
       `SELECT p.*,
@@ -41,12 +45,29 @@ router.get('/', (req, res) => {
        ${where}
        ORDER BY p.status = 'Active' DESC, p.id DESC`
     )
-    .all(...params);
+    .all(...params) as Array<{
+    schedule_times: string;
+    food_timing: string;
+    food_timing_minutes: number | null;
+    [k: string]: unknown;
+  }>;
 
-  res.json({ prescriptions: rows });
+  const prescriptions = rows.map((rx) => {
+    let firstTime: string | undefined;
+    try {
+      const parsed = JSON.parse(rx.schedule_times);
+      if (Array.isArray(parsed) && parsed.length > 0) firstTime = String(parsed[0]);
+    } catch {}
+    return {
+      ...rx,
+      ...describeFoodTiming(rx.food_timing, rx.food_timing_minutes, firstTime, meals),
+    };
+  });
+
+  res.json({ prescriptions });
 });
 
-router.post('/', requireRole('Administrator', 'Manager', 'Nurse'), (req: AuthedRequest, res) => {
+router.post('/', requireRole('Administrator', 'Manager', 'Nurse', 'Doctor'), async (req: AuthedRequest, res) => {
   const {
     resident_id,
     inventory_id,
@@ -57,6 +78,8 @@ router.post('/', requireRole('Administrator', 'Manager', 'Nurse'), (req: AuthedR
     schedule_times,
     prescribing_doctor,
     instructions = '',
+    food_timing = 'unspecified',
+    food_timing_minutes = null,
     start_date,
     end_date = '',
     status = 'Active',
@@ -70,6 +93,8 @@ router.post('/', requireRole('Administrator', 'Manager', 'Nurse'), (req: AuthedR
     schedule_times?: string[];
     prescribing_doctor?: string;
     instructions?: string;
+    food_timing?: string;
+    food_timing_minutes?: number | null;
     start_date?: string;
     end_date?: string;
     status?: string;
@@ -86,6 +111,12 @@ router.post('/', requireRole('Administrator', 'Manager', 'Nurse'), (req: AuthedR
     return;
   }
 
+  const cleanFoodTiming = normalizeFoodTiming(food_timing);
+  const cleanFoodMins =
+    typeof food_timing_minutes === 'number' && Number.isFinite(food_timing_minutes) && food_timing_minutes > 0
+      ? Math.round(food_timing_minutes)
+      : null;
+
   const resident = db.prepare(`SELECT id, full_name FROM residents WHERE id = ?`).get(Number(resident_id)) as { id: number; full_name: string } | undefined;
   if (!resident) {
     res.status(404).json({ error: 'Selected resident does not exist.' });
@@ -99,8 +130,9 @@ router.post('/', requireRole('Administrator', 'Manager', 'Nurse'), (req: AuthedR
     .prepare(
       `INSERT INTO prescriptions (
          rx_code, resident_id, inventory_id, medicine_name, dosage, route, frequency,
-         schedule_times, prescribing_doctor, instructions, start_date, end_date, status, created_by
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         schedule_times, prescribing_doctor, instructions, food_timing, food_timing_minutes,
+         start_date, end_date, status, created_by
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       rxCode,
@@ -113,11 +145,15 @@ router.post('/', requireRole('Administrator', 'Manager', 'Nurse'), (req: AuthedR
       JSON.stringify(validTimes),
       prescribing_doctor.trim(),
       instructions.trim(),
+      cleanFoodTiming,
+      cleanFoodMins,
       start_date,
       end_date || '',
       status,
       req.user!.id
     );
+
+  const rxId = Number(result.lastInsertRowid);
 
   if (status === 'Active') {
     syncSchedulesForDate(formatLocalDate(new Date()));
@@ -129,17 +165,27 @@ router.post('/', requireRole('Administrator', 'Manager', 'Nurse'), (req: AuthedR
   ).run(
     `New Prescription: ${medicine_name.trim()}`,
     `${resident.full_name} prescribed ${medicine_name.trim()} (${dosage.trim()}) by ${prescribing_doctor.trim()}.`,
-    Number(result.lastInsertRowid)
+    rxId
   );
 
-  logAudit(req.user!, 'PRESCRIPTION_CREATED', 'prescription', rxCode, `Created prescription ${rxCode} (${medicine_name.trim()}) for ${resident.full_name}.`);
-  const created = db.prepare(`SELECT * FROM prescriptions WHERE id = ?`).get(result.lastInsertRowid);
+  await dispatchFamilyResidentNotification({
+    eventKey: `rx-created:${rxId}`,
+    residentId: Number(resident_id),
+    eventType: 'prescription_changed',
+    medicationName: medicine_name.trim(),
+    doseInfo: `${dosage.trim()} (Created)`,
+  });
+
+  logAudit(req.user!, 'PRESCRIPTION_CREATED', 'prescription', rxCode, `Created prescription ${rxCode} (${medicine_name.trim()}, food_timing=${cleanFoodTiming}) for ${resident.full_name}.`);
+  const created = db.prepare(`SELECT * FROM prescriptions WHERE id = ?`).get(rxId);
   res.status(201).json({ prescription: created });
 });
 
-router.put('/:id', requireRole('Administrator', 'Manager', 'Nurse'), (req: AuthedRequest, res) => {
+router.put('/:id', requireRole('Administrator', 'Manager', 'Nurse', 'Doctor'), async (req: AuthedRequest, res) => {
   const id = Number(req.params.id);
-  const existing = db.prepare(`SELECT * FROM prescriptions WHERE id = ?`).get(id) as { rx_code: string; medicine_name: string } | undefined;
+  const existing = db.prepare(`SELECT * FROM prescriptions WHERE id = ?`).get(id) as
+    | { id: number; rx_code: string; resident_id: number; medicine_name: string; status: string }
+    | undefined;
   if (!existing) {
     res.status(404).json({ error: 'Prescription not found.' });
     return;
@@ -154,6 +200,8 @@ router.put('/:id', requireRole('Administrator', 'Manager', 'Nurse'), (req: Authe
     schedule_times,
     prescribing_doctor,
     instructions = '',
+    food_timing = 'unspecified',
+    food_timing_minutes = null,
     start_date,
     end_date = '',
     status = 'Active',
@@ -166,6 +214,8 @@ router.put('/:id', requireRole('Administrator', 'Manager', 'Nurse'), (req: Authe
     schedule_times?: string[];
     prescribing_doctor?: string;
     instructions?: string;
+    food_timing?: string;
+    food_timing_minutes?: number | null;
     start_date?: string;
     end_date?: string;
     status?: string;
@@ -182,10 +232,17 @@ router.put('/:id', requireRole('Administrator', 'Manager', 'Nurse'), (req: Authe
     return;
   }
 
+  const cleanFoodTiming = normalizeFoodTiming(food_timing);
+  const cleanFoodMins =
+    typeof food_timing_minutes === 'number' && Number.isFinite(food_timing_minutes) && food_timing_minutes > 0
+      ? Math.round(food_timing_minutes)
+      : null;
+
   db.prepare(
     `UPDATE prescriptions
      SET inventory_id = ?, medicine_name = ?, dosage = ?, route = ?, frequency = ?,
-         schedule_times = ?, prescribing_doctor = ?, instructions = ?, start_date = ?, end_date = ?, status = ?
+         schedule_times = ?, prescribing_doctor = ?, instructions = ?, food_timing = ?, food_timing_minutes = ?,
+         start_date = ?, end_date = ?, status = ?
      WHERE id = ?`
   ).run(
     inventory_id ? Number(inventory_id) : null,
@@ -196,6 +253,8 @@ router.put('/:id', requireRole('Administrator', 'Manager', 'Nurse'), (req: Authe
     JSON.stringify(validTimes),
     prescribing_doctor.trim(),
     instructions.trim(),
+    cleanFoodTiming,
+    cleanFoodMins,
     start_date,
     end_date || '',
     status,
@@ -223,13 +282,32 @@ router.put('/:id', requireRole('Administrator', 'Manager', 'Nurse'), (req: Authe
 
     syncSchedulesForDate(todayStr);
   } else {
+    // Cancel active escalations and remove/cancel open future/today unrecorded slots
+    const openSchedIds = db
+      .prepare(
+        `SELECT id FROM medication_schedules
+         WHERE prescription_id = ? AND scheduled_date >= ? AND status IN ('Scheduled', 'Pending', 'Overdue', 'Missed')`
+      )
+      .all(id, todayStr) as Array<{ id: number }>;
+    for (const s of openSchedIds) {
+      cancelEscalationsForSchedule(s.id, req.user!, `Prescription ${existing.rx_code} set to ${status}.`);
+    }
     db.prepare(
-      `DELETE FROM medication_schedules
-       WHERE prescription_id = ? AND scheduled_date >= ? AND status IN ('Scheduled', 'Pending', 'Overdue')`
+      `UPDATE medication_schedules
+       SET status = 'Cancelled'
+       WHERE prescription_id = ? AND scheduled_date >= ? AND status IN ('Scheduled', 'Pending', 'Overdue', 'Missed')`
     ).run(id, todayStr);
   }
 
-  logAudit(req.user!, 'PRESCRIPTION_UPDATED', 'prescription', existing.rx_code, `Updated prescription ${existing.rx_code} (${medicine_name.trim()}, status: ${status}).`);
+  await dispatchFamilyResidentNotification({
+    eventKey: `rx-updated:${id}:${Date.now()}`,
+    residentId: existing.resident_id,
+    eventType: 'prescription_changed',
+    medicationName: medicine_name.trim(),
+    doseInfo: `${dosage.trim()} (Status: ${status})`,
+  });
+
+  logAudit(req.user!, 'PRESCRIPTION_UPDATED', 'prescription', existing.rx_code, `Updated prescription ${existing.rx_code} (${medicine_name.trim()}, status=${status}, food_timing=${cleanFoodTiming}).`);
   const updated = db.prepare(`SELECT * FROM prescriptions WHERE id = ?`).get(id);
   res.json({ prescription: updated });
 });

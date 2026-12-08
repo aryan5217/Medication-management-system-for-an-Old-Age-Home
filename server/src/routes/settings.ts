@@ -3,7 +3,7 @@ import { db } from '../db.js';
 import { AuthedRequest, logAudit, requireAuth, requireRole } from '../middleware/auth.js';
 
 const router = Router();
-router.use(requireAuth);
+router.use(requireAuth, requireRole('Administrator', 'Manager', 'Nurse', 'Caregiver', 'Doctor'));
 
 router.get('/', (_req, res) => {
   const rows = db.prepare(`SELECT key, value, updated_at FROM settings`).all() as Array<{

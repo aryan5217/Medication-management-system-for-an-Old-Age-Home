@@ -1,9 +1,10 @@
 import { Router } from 'express';
 import { db } from '../db.js';
 import { AuthedRequest, logAudit, requireAuth, requireRole } from '../middleware/auth.js';
+import { describeFoodTiming, getMealSchedules } from '../services/foodTiming.js';
 
 const router = Router();
-router.use(requireAuth);
+router.use(requireAuth, requireRole('Administrator', 'Manager', 'Nurse', 'Caregiver', 'Doctor'));
 
 router.get('/', (req, res) => {
   const { search = '', wing = '', status = '' } = req.query as Record<string, string>;
@@ -45,9 +46,27 @@ router.get('/:id', (req, res) => {
     return;
   }
 
-  const prescriptions = db
+  const meals = getMealSchedules();
+  const prescriptionsRaw = db
     .prepare(`SELECT * FROM prescriptions WHERE resident_id = ? ORDER BY status = 'Active' DESC, id DESC`)
-    .all(Number(req.params.id));
+    .all(Number(req.params.id)) as Array<{
+    schedule_times: string;
+    food_timing: string;
+    food_timing_minutes: number | null;
+    [k: string]: unknown;
+  }>;
+
+  const prescriptions = prescriptionsRaw.map((rx) => {
+    let firstTime: string | undefined;
+    try {
+      const arr = JSON.parse(rx.schedule_times);
+      if (Array.isArray(arr) && arr.length > 0) firstTime = String(arr[0]);
+    } catch {}
+    return {
+      ...rx,
+      ...describeFoodTiming(rx.food_timing, rx.food_timing_minutes, firstTime, meals),
+    };
+  });
 
   const recentRecords = db
     .prepare(
@@ -86,13 +105,17 @@ router.post('/', requireRole('Administrator', 'Manager', 'Nurse'), (req: AuthedR
   const lastIdRow = db.prepare(`SELECT COALESCE(MAX(id), 0) AS maxId FROM residents`).get() as { maxId: number };
   const residentCode = `RES-${1001 + lastIdRow.maxId}`;
 
+  const physicianDoc = db
+    .prepare(`SELECT id FROM staff WHERE role = 'Doctor' AND active = 1 AND lower(name) = lower(?) LIMIT 1`)
+    .get(primary_physician.trim()) as { id: number } | undefined;
+
   const result = db
     .prepare(
       `INSERT INTO residents (
          resident_code, full_name, date_of_birth, gender, room_number, wing,
          allergies, conditions, emergency_contact_name, emergency_contact_phone,
-         primary_physician, care_notes, photo_url, status
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         primary_physician, primary_physician_id, care_notes, photo_url, status
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       residentCode,
@@ -106,6 +129,7 @@ router.post('/', requireRole('Administrator', 'Manager', 'Nurse'), (req: AuthedR
       emergency_contact_name.trim(),
       emergency_contact_phone.trim(),
       primary_physician.trim(),
+      physicianDoc?.id ?? null,
       care_notes.trim(),
       (photo_url || '').trim(),
       status
@@ -145,11 +169,15 @@ router.put('/:id', requireRole('Administrator', 'Manager', 'Nurse'), (req: Authe
     return;
   }
 
+  const physicianDoc = db
+    .prepare(`SELECT id FROM staff WHERE role = 'Doctor' AND active = 1 AND lower(name) = lower(?) LIMIT 1`)
+    .get(primary_physician.trim()) as { id: number } | undefined;
+
   db.prepare(
     `UPDATE residents
      SET full_name = ?, date_of_birth = ?, gender = ?, room_number = ?, wing = ?,
          allergies = ?, conditions = ?, emergency_contact_name = ?, emergency_contact_phone = ?,
-         primary_physician = ?, care_notes = ?, photo_url = ?, status = ?
+         primary_physician = ?, primary_physician_id = ?, care_notes = ?, photo_url = ?, status = ?
      WHERE id = ?`
   ).run(
     full_name.trim(),
@@ -162,6 +190,7 @@ router.put('/:id', requireRole('Administrator', 'Manager', 'Nurse'), (req: Authe
     emergency_contact_name.trim(),
     emergency_contact_phone.trim(),
     primary_physician.trim(),
+    physicianDoc?.id ?? null,
     care_notes.trim(),
     (photo_url || '').trim(),
     status,
@@ -170,9 +199,14 @@ router.put('/:id', requireRole('Administrator', 'Manager', 'Nurse'), (req: Authe
 
   if (status !== 'Active') {
     db.prepare(
+      `UPDATE missed_dose_escalations
+       SET status = 'Cancelled', resolved_at = datetime('now'), resolution_note = 'Resident status changed from Active', updated_at = datetime('now')
+       WHERE resident_id = ? AND status = 'Active'`
+    ).run(id);
+    db.prepare(
       `DELETE FROM medication_schedules
        WHERE resident_id = ?
-         AND status IN ('Scheduled', 'Pending', 'Overdue')`
+         AND status IN ('Scheduled', 'Pending', 'Overdue', 'Missed')`
     ).run(id);
   }
 
@@ -202,8 +236,13 @@ router.delete('/:id', requireRole('Administrator', 'Manager'), (req: AuthedReque
        WHERE resident_id = ? AND status IN ('Active', 'Paused')`
     ).run(id);
     db.prepare(
+      `UPDATE missed_dose_escalations
+       SET status = 'Cancelled', resolved_at = datetime('now'), resolution_note = 'Resident archived (Discharged)', updated_at = datetime('now')
+       WHERE resident_id = ? AND status = 'Active'`
+    ).run(id);
+    db.prepare(
       `DELETE FROM medication_schedules
-       WHERE resident_id = ? AND status IN ('Scheduled', 'Pending', 'Overdue')`
+       WHERE resident_id = ? AND status IN ('Scheduled', 'Pending', 'Overdue', 'Missed')`
     ).run(id);
 
     logAudit(

@@ -3,7 +3,7 @@ import { addDays, db, formatLocalDate } from '../db.js';
 import { AuthedRequest, logAudit, requireAuth, requireRole } from '../middleware/auth.js';
 
 const router = Router();
-router.use(requireAuth);
+router.use(requireAuth, requireRole('Administrator', 'Manager', 'Nurse', 'Caregiver', 'Doctor'));
 
 router.get('/', (req, res) => {
   const { search = '', filter = 'All' } = req.query as Record<string, string>;

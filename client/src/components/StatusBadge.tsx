@@ -13,6 +13,8 @@ const styleMap: Record<string, string> = {
   Pending: 'bg-warning-soft text-warning-ink border-warning/35',
   Paused: 'bg-paper-3 text-muted border-rule',
   Overdue: 'bg-error-soft text-error-ink border-error/40',
+  Missed: 'bg-error-soft text-error-ink border-error/40',
+  Cancelled: 'bg-paper-3 text-muted border-rule',
   Expired: 'bg-error-soft text-error-ink border-error/40',
   Discontinued: 'bg-error-soft text-error-ink border-error/40',
   Hospitalized: 'bg-warning-soft text-warning-ink border-warning/35',

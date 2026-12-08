@@ -1,13 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
+  AlertTriangle,
   BarChart3,
   Bell,
   CalendarClock,
   CheckSquare,
   ClipboardList,
+  HeartHandshake,
   History,
   LayoutDashboard,
+  Link2,
   LogOut,
   Menu,
   Moon,
@@ -16,8 +19,10 @@ import {
   PanelLeftOpen,
   Settings,
   Shield,
+  Stethoscope,
   Sun,
   Users,
+  Utensils,
   X,
 } from 'lucide-react';
 import { Logo } from './Logo';
@@ -35,16 +40,23 @@ interface NavItem {
   group: 'Rounds' | 'Clinical Records' | 'Dispensary' | 'Facility';
 }
 
+const clinicalStaffRoles: StaffRole[] = ['Administrator', 'Manager', 'Nurse', 'Caregiver', 'Doctor'];
+
 const sidebarItems: NavItem[] = [
-  { label: 'Dashboard', to: '/app/dashboard', icon: LayoutDashboard, group: 'Rounds' },
-  { label: 'Schedule', to: '/app/schedule', icon: CalendarClock, group: 'Rounds' },
-  { label: 'MAR Queue', to: '/app/administration', icon: CheckSquare, group: 'Rounds' },
-  { label: 'Residents', to: '/app/residents', icon: Users, group: 'Clinical Records' },
-  { label: 'Prescriptions', to: '/app/prescriptions', icon: ClipboardList, group: 'Clinical Records' },
-  { label: 'History', to: '/app/history', icon: History, group: 'Clinical Records' },
-  { label: 'Inventory', to: '/app/inventory', icon: Package, group: 'Dispensary' },
-  { label: 'Notifications', to: '/app/notifications', icon: Bell, group: 'Dispensary' },
-  { label: 'Reports', to: '/app/reports', icon: BarChart3, group: 'Dispensary' },
+  { label: 'Family Portal', to: '/app/family', icon: HeartHandshake, roles: ['Family'], group: 'Rounds' },
+  { label: 'Dashboard', to: '/app/dashboard', icon: LayoutDashboard, roles: clinicalStaffRoles, group: 'Rounds' },
+  { label: 'Schedule', to: '/app/schedule', icon: CalendarClock, roles: clinicalStaffRoles, group: 'Rounds' },
+  { label: 'MAR Queue', to: '/app/administration', icon: CheckSquare, roles: ['Administrator', 'Manager', 'Nurse', 'Caregiver'], group: 'Rounds' },
+  { label: 'Escalations', to: '/app/escalations', icon: AlertTriangle, roles: clinicalStaffRoles, group: 'Rounds' },
+  { label: 'Residents', to: '/app/residents', icon: Users, roles: clinicalStaffRoles, group: 'Clinical Records' },
+  { label: 'Prescriptions', to: '/app/prescriptions', icon: ClipboardList, roles: clinicalStaffRoles, group: 'Clinical Records' },
+  { label: 'History', to: '/app/history', icon: History, roles: clinicalStaffRoles, group: 'Clinical Records' },
+  { label: 'Inventory', to: '/app/inventory', icon: Package, roles: clinicalStaffRoles, group: 'Dispensary' },
+  { label: 'Notifications', to: '/app/notifications', icon: Bell, roles: clinicalStaffRoles, group: 'Dispensary' },
+  { label: 'Doctor Reports', to: '/app/doctor-reports', icon: Stethoscope, roles: ['Doctor', 'Administrator', 'Manager', 'Nurse'], group: 'Dispensary' },
+  { label: 'Reports', to: '/app/reports', icon: BarChart3, roles: ['Administrator', 'Manager', 'Nurse', 'Doctor'], group: 'Dispensary' },
+  { label: 'Meal Schedules', to: '/app/meal-schedules', icon: Utensils, roles: clinicalStaffRoles, group: 'Facility' },
+  { label: 'Family Links', to: '/app/family-admin', icon: Link2, roles: ['Administrator', 'Manager'], group: 'Facility' },
   { label: 'Staff', to: '/app/staff', icon: Shield, roles: ['Administrator', 'Manager'], group: 'Facility' },
   { label: 'Settings', to: '/app/settings', icon: Settings, group: 'Facility' },
 ];

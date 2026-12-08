@@ -20,7 +20,14 @@ import { NotificationsPage } from './pages/NotificationsPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { StaffPage } from './pages/StaffPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { FamilyDashboardPage } from './pages/FamilyDashboardPage';
+import { FamilyLinksAdminPage } from './pages/FamilyLinksAdminPage';
+import { DoctorReportsPage } from './pages/DoctorReportsPage';
+import { MealSchedulesPage } from './pages/MealSchedulesPage';
+import { EscalationsPage } from './pages/EscalationsPage';
 import { StaffRole } from './types';
+
+const staffClinicalRoles: StaffRole[] = ['Administrator', 'Manager', 'Nurse', 'Caregiver', 'Doctor'];
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode; roles?: StaffRole[] }> = ({
   children,
@@ -36,9 +43,22 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode; roles?: StaffRole[] 
   }
   if (!user) return <Navigate to="/login" replace />;
   if (roles && !roles.includes(user.role)) {
-    return <Navigate to="/app/dashboard" replace />;
+    const fallback =
+      user.role === 'Family'
+        ? '/app/family'
+        : user.role === 'Doctor'
+        ? '/app/doctor-reports'
+        : '/app/dashboard';
+    return <Navigate to={fallback} replace />;
   }
   return <>{children}</>;
+};
+
+const AppIndexRedirect: React.FC = () => {
+  const { user } = useAuth();
+  if (user?.role === 'Family') return <Navigate to="/app/family" replace />;
+  if (user?.role === 'Doctor') return <Navigate to="/app/doctor-reports" replace />;
+  return <Navigate to="/app/dashboard" replace />;
 };
 
 export const App: React.FC = () => {
@@ -66,16 +86,21 @@ export const App: React.FC = () => {
                     </ProtectedRoute>
                   }
                 >
-                  <Route index element={<Navigate to="/app/dashboard" replace />} />
-                  <Route path="dashboard" element={<DashboardPage />} />
-                  <Route path="residents" element={<ResidentsPage />} />
-                  <Route path="prescriptions" element={<PrescriptionsPage />} />
-                  <Route path="schedule" element={<SchedulePage />} />
-                  <Route path="administration" element={<AdministrationPage />} />
-                  <Route path="history" element={<HistoryPage />} />
-                  <Route path="inventory" element={<InventoryPage />} />
-                  <Route path="notifications" element={<NotificationsPage />} />
-                  <Route path="reports" element={<ReportsPage />} />
+                  <Route index element={<AppIndexRedirect />} />
+                  <Route path="dashboard" element={<ProtectedRoute roles={staffClinicalRoles}><DashboardPage /></ProtectedRoute>} />
+                  <Route path="residents" element={<ProtectedRoute roles={staffClinicalRoles}><ResidentsPage /></ProtectedRoute>} />
+                  <Route path="prescriptions" element={<ProtectedRoute roles={staffClinicalRoles}><PrescriptionsPage /></ProtectedRoute>} />
+                  <Route path="schedule" element={<ProtectedRoute roles={staffClinicalRoles}><SchedulePage /></ProtectedRoute>} />
+                  <Route path="administration" element={<ProtectedRoute roles={['Administrator', 'Manager', 'Nurse', 'Caregiver']}><AdministrationPage /></ProtectedRoute>} />
+                  <Route path="history" element={<ProtectedRoute roles={staffClinicalRoles}><HistoryPage /></ProtectedRoute>} />
+                  <Route path="inventory" element={<ProtectedRoute roles={staffClinicalRoles}><InventoryPage /></ProtectedRoute>} />
+                  <Route path="notifications" element={<ProtectedRoute roles={staffClinicalRoles}><NotificationsPage /></ProtectedRoute>} />
+                  <Route path="reports" element={<ProtectedRoute roles={['Administrator', 'Manager', 'Nurse', 'Doctor']}><ReportsPage /></ProtectedRoute>} />
+                  <Route path="doctor-reports" element={<ProtectedRoute roles={['Doctor', 'Administrator', 'Manager', 'Nurse']}><DoctorReportsPage /></ProtectedRoute>} />
+                  <Route path="meal-schedules" element={<ProtectedRoute roles={staffClinicalRoles}><MealSchedulesPage /></ProtectedRoute>} />
+                  <Route path="escalations" element={<ProtectedRoute roles={staffClinicalRoles}><EscalationsPage /></ProtectedRoute>} />
+                  <Route path="family" element={<ProtectedRoute roles={['Family']}><FamilyDashboardPage /></ProtectedRoute>} />
+                  <Route path="family-admin" element={<ProtectedRoute roles={['Administrator', 'Manager']}><FamilyLinksAdminPage /></ProtectedRoute>} />
                   <Route
                     path="staff"
                     element={
