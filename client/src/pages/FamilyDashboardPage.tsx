@@ -19,6 +19,7 @@ import { DashboardSkeleton } from '../components/Skeleton';
 import { Button } from '../components/ui/Button';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ActivityTimeline, ActivityTimelineItem } from '../components/ui/ActivityTimeline';
+import { formatAdministeredAt } from '../utils/date';
 
 interface FamilyOverviewPayload {
   linkedResidents: FamilyResidentLink[];
@@ -425,7 +426,7 @@ export const FamilyDashboardPage: React.FC = () => {
                       </p>
                       <p className="text-muted">{a.resident_name}</p>
                     </div>
-                    <span className="font-mono text-accent">{a.administered_at.replace('T', ' ')}</span>
+                    <span className="font-mono text-accent">{formatAdministeredAt(a.administered_at)}</span>
                   </div>
                 ))}
               </div>

@@ -17,7 +17,7 @@ import {
   matchesSmartFilters,
 } from '../components/ui/SmartFilterBuilder';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
-import { getLocalDateString } from '../utils/date';
+import { formatAdministeredAt, getLocalDateString } from '../utils/date';
 
 type HistoryFilterKey = 'outcome' | 'staff' | 'wing' | 'medicine' | 'witness';
 
@@ -146,7 +146,7 @@ export const HistoryPage: React.FC = () => {
       r.dosage,
       r.scheduled_for,
       r.outcome,
-      r.administered_at,
+      formatAdministeredAt(r.administered_at),
       r.administered_by_name,
       (r.clinical_notes || '').replace(/"/g, '""'),
     ]);
@@ -168,7 +168,7 @@ export const HistoryPage: React.FC = () => {
       sortValue: (r) => r.administered_at,
       render: (r) => (
         <div className="text-xs text-ink">
-          <span className="font-mono">{r.administered_at.replace('T', ' ').slice(0, 16)}</span>
+          <span className="font-mono">{formatAdministeredAt(r.administered_at)}</span>
           <span className="block text-[11px] text-muted">
             Scheduled <span className="font-mono">{r.scheduled_for}</span>
           </span>
@@ -360,7 +360,7 @@ export const HistoryPage: React.FC = () => {
                   <p className="text-muted">{r.dosage}</p>
                 </div>
                 <span className="font-mono text-ink shrink-0">
-                  {r.administered_at.replace('T', ' ').slice(0, 16)}
+                  {formatAdministeredAt(r.administered_at)}
                 </span>
               </div>
 

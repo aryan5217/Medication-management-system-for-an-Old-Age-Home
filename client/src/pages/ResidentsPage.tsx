@@ -16,6 +16,7 @@ import { DataTable, DataTableColumn } from '../components/ui/DataTable';
 import { Drawer } from '../components/ui/Drawer';
 import { EmptyState } from '../components/ui/EmptyState';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
+import { formatAdministeredAt } from '../utils/date';
 
 const emptyForm = {
   full_name: '',
@@ -656,7 +657,7 @@ export const ResidentsPage: React.FC = () => {
                       <div>
                         <p className="font-medium text-ink">{rec.medicine_name}</p>
                         <p className="text-muted font-mono text-xs">
-                          {rec.administered_at.replace('T', ' ').slice(0, 16)} • {rec.administered_by_name}
+                          {formatAdministeredAt(rec.administered_at)} • {rec.administered_by_name}
                         </p>
                       </div>
                       <StatusBadge status={rec.outcome} />

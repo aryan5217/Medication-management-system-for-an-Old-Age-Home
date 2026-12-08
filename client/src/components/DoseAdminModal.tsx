@@ -8,7 +8,7 @@ import { ScheduleDose } from '../types';
 import { api } from '../api/client';
 import { useToast } from '../context/ToastContext';
 import { useAlertBadge } from '../context/AlertBadgeContext';
-import { getLocalDateTimeInput } from '../utils/date';
+import { getLocalDateTimeInput, localDateTimeInputToIso } from '../utils/date';
 
 interface DoseAdminModalProps {
   dose: ScheduleDose | null;
@@ -57,12 +57,18 @@ export const DoseAdminModal: React.FC<DoseAdminModalProps> = ({ dose, onClose, o
       return;
     }
 
+    const administeredAtIso = localDateTimeInputToIso(administeredAt);
+    if (!administeredAtIso) {
+      setError('Please enter a valid administration date and time.');
+      return;
+    }
+
     setSaving(true);
     try {
       await api.post('/administrations', {
         schedule_id: dose.id,
         outcome,
-        administered_at: administeredAt,
+        administered_at: administeredAtIso,
         witness_name: witnessName,
         clinical_notes: clinicalNotes,
       });

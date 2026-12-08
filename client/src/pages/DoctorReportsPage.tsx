@@ -27,7 +27,7 @@ import { HairlineAdherenceBars } from '../components/HairlineAdherenceBars';
 import { Button } from '../components/ui/Button';
 import { DataTable, DataTableColumn } from '../components/ui/DataTable';
 import { EmptyState } from '../components/ui/EmptyState';
-import { getLocalDateString } from '../utils/date';
+import { formatAdministeredAt, getLocalDateString } from '../utils/date';
 
 interface PermittedResident {
   id: number;
@@ -267,7 +267,7 @@ export const DoctorReportsPage: React.FC = () => {
     {
       key: 'when',
       header: 'Administered at',
-      render: (a) => <span className="font-mono text-xs text-ink">{a.administered_at.replace('T', ' ')}</span>,
+      render: (a) => <span className="font-mono text-xs text-ink">{formatAdministeredAt(a.administered_at)}</span>,
     },
     {
       key: 'med',
@@ -295,7 +295,7 @@ export const DoctorReportsPage: React.FC = () => {
     {
       key: 'when',
       header: 'Recorded at',
-      render: (ex) => <span className="font-mono text-xs text-ink">{ex.administered_at.replace('T', ' ')}</span>,
+      render: (ex) => <span className="font-mono text-xs text-ink">{formatAdministeredAt(ex.administered_at)}</span>,
     },
     {
       key: 'med',
@@ -644,7 +644,7 @@ export const DoctorReportsPage: React.FC = () => {
                   <div className="space-y-1 text-xs">
                     <div className="flex justify-between">
                       <span className="font-medium text-ink">{a.medicine_name}</span>
-                      <span className="font-mono text-accent">{a.administered_at.replace('T', ' ')}</span>
+                      <span className="font-mono text-accent">{formatAdministeredAt(a.administered_at)}</span>
                     </div>
                     <p className="text-muted">{a.administered_by_name}</p>
                   </div>
@@ -676,7 +676,7 @@ export const DoctorReportsPage: React.FC = () => {
                       <span className="font-medium text-ink">{ex.medicine_name}</span>
                       <span className="font-mono text-warning-ink">{ex.outcome}</span>
                     </div>
-                    <p className="font-mono text-muted">{ex.administered_at.replace('T', ' ')}</p>
+                    <p className="font-mono text-muted">{formatAdministeredAt(ex.administered_at)}</p>
                     <p className="text-ink">{ex.clinical_notes}</p>
                     <p className="text-muted">Recorded by {ex.administered_by_name}</p>
                   </div>

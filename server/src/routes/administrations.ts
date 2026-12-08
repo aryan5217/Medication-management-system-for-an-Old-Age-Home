@@ -1,8 +1,93 @@
 import { Router } from 'express';
-import { db, formatLocalDate, formatLocalTime, syncSchedulesForDate } from '../db.js';
+import { db, formatLocalDate, syncSchedulesForDate } from '../db.js';
 import { AuthedRequest, logAudit, requireAuth, requireRole } from '../middleware/auth.js';
 import { resolveEscalationsForSchedule } from '../services/escalationService.js';
 import { dispatchFamilyResidentNotification } from '../services/notificationProvider.js';
+
+const TZ_AWARE_ISO_REGEX =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(Z|[+-]\d{2}:?\d{2})$/i;
+const TZ_NAIVE_ISO_REGEX =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?$/;
+
+function parseTimezoneAwareAdminTimestamp(raw: string):
+  | { ok: true; instantMs: number; normalizedIso: string }
+  | { ok: false; error: string } {
+  const trimmed = raw.trim();
+
+  if (TZ_NAIVE_ISO_REGEX.test(trimmed)) {
+    return {
+      ok: false,
+      error:
+        'Administration timestamp must include a timezone offset (for example, UTC "Z" or "+05:30"). Please refresh your browser and try again.',
+    };
+  }
+
+  const match = TZ_AWARE_ISO_REGEX.exec(trimmed);
+  if (!match) {
+    return {
+      ok: false,
+      error:
+        'Invalid administration timestamp format. Expected ISO 8601 date/time with timezone (e.g. 2026-12-08T19:26:00Z or 2026-12-09T00:56:00+05:30).',
+    };
+  }
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = match[6] ? Number(match[6]) : 0;
+  const msPart = match[7] ? Number(match[7].padEnd(3, '0')) : 0;
+  const tzToken = match[8];
+
+  if (
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > 31 ||
+    hour < 0 ||
+    hour > 23 ||
+    minute < 0 ||
+    minute > 59 ||
+    second < 0 ||
+    second > 59
+  ) {
+    return { ok: false, error: 'Invalid administration calendar date or time.' };
+  }
+
+  const calendarCheck = new Date(Date.UTC(year, month - 1, day));
+  if (
+    calendarCheck.getUTCFullYear() !== year ||
+    calendarCheck.getUTCMonth() !== month - 1 ||
+    calendarCheck.getUTCDate() !== day
+  ) {
+    return { ok: false, error: 'Invalid administration calendar date or time.' };
+  }
+
+  let offsetMinutes = 0;
+  if (tzToken.toUpperCase() !== 'Z') {
+    const sign = tzToken[0] === '-' ? -1 : 1;
+    const digits = tzToken.slice(1).replace(':', '');
+    const offHours = Number(digits.slice(0, 2));
+    const offMins = Number(digits.slice(2, 4));
+    if (offHours > 14 || offMins > 59 || (offHours === 14 && offMins > 0)) {
+      return { ok: false, error: 'Invalid timezone offset in administration timestamp.' };
+    }
+    offsetMinutes = sign * (offHours * 60 + offMins);
+  }
+
+  const wallUtcMs = Date.UTC(year, month - 1, day, hour, minute, second, msPart);
+  const instantMs = wallUtcMs - offsetMinutes * 60_000;
+  if (!Number.isFinite(instantMs)) {
+    return { ok: false, error: 'Invalid administration calendar date or time.' };
+  }
+
+  return {
+    ok: true,
+    instantMs,
+    normalizedIso: new Date(instantMs).toISOString(),
+  };
+}
 
 const router = Router();
 router.use(requireAuth, requireRole('Administrator', 'Manager', 'Nurse', 'Caregiver', 'Doctor'));
@@ -132,20 +217,15 @@ router.post('/', requireRole('Administrator', 'Manager', 'Nurse', 'Caregiver'), 
   }
 
   const now = new Date();
-  let actualTimestamp = `${formatLocalDate(now)}T${formatLocalTime(now)}:00`;
+  let actualTimestamp = now.toISOString();
   if (typeof administered_at === 'string' && administered_at.trim() !== '') {
-    const trimmedTs = administered_at.trim();
-    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(trimmedTs)) {
-      res.status(400).json({ error: 'Invalid administration timestamp format. Expected YYYY-MM-DDTHH:MM.' });
-      return;
-    }
-    const parsedMs = Date.parse(trimmedTs);
-    if (!Number.isFinite(parsedMs)) {
-      res.status(400).json({ error: 'Invalid administration calendar date or time.' });
+    const parsed = parseTimezoneAwareAdminTimestamp(administered_at);
+    if (!parsed.ok) {
+      res.status(400).json({ error: parsed.error });
       return;
     }
     // Reject timestamps more than 10 minutes in the future or older than 30 days
-    const driftMs = parsedMs - now.getTime();
+    const driftMs = parsed.instantMs - now.getTime();
     if (driftMs > 10 * 60 * 1000) {
       res.status(400).json({ error: 'Administration timestamp cannot be set in the future.' });
       return;
@@ -154,7 +234,7 @@ router.post('/', requireRole('Administrator', 'Manager', 'Nurse', 'Caregiver'), 
       res.status(400).json({ error: 'Administration timestamp cannot be backdated more than 30 days.' });
       return;
     }
-    actualTimestamp = trimmedTs.length === 16 ? `${trimmedTs}:00` : trimmedTs;
+    actualTimestamp = parsed.normalizedIso;
   }
 
   db.exec('BEGIN IMMEDIATE');

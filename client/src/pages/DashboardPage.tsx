@@ -28,6 +28,7 @@ import { DoseAdminModal } from '../components/DoseAdminModal';
 import { DashboardSkeleton } from '../components/Skeleton';
 import { Button } from '../components/ui/Button';
 import { DataTable, DataTableColumn } from '../components/ui/DataTable';
+import { formatAdministeredAt } from '../utils/date';
 import { EmptyState } from '../components/ui/EmptyState';
 
 interface DashboardData {
@@ -690,7 +691,7 @@ export const DashboardPage: React.FC = () => {
                         {act.resident_name}: {act.medicine_name}
                       </p>
                       <p className="text-xs text-muted mt-0.5">
-                        {act.administered_by_name} at {act.administered_at.replace('T', ' ').slice(0, 16)}
+                        {act.administered_by_name} at {formatAdministeredAt(act.administered_at)}
                       </p>
                     </div>
                     <StatusBadge status={act.outcome} />
