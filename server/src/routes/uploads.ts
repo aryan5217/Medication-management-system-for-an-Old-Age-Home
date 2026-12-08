@@ -10,7 +10,10 @@ router.use(requireAuth, requireRole('Administrator', 'Manager', 'Nurse', 'Caregi
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-export const uploadsDir = path.resolve(__dirname, '..', '..', 'uploads');
+const configuredUploadDir = process.env.UPLOAD_DIR?.trim();
+export const uploadsDir = configuredUploadDir
+  ? path.resolve(configuredUploadDir)
+  : path.resolve(__dirname, '..', '..', 'uploads');
 
 if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });

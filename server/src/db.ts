@@ -17,6 +17,26 @@ export const db = new DatabaseSync(configuredDbPath);
 
 db.exec('PRAGMA journal_mode = WAL;');
 db.exec('PRAGMA foreign_keys = ON;');
+db.exec('PRAGMA busy_timeout = 5000;');
+
+export function getDatabasePath(): string {
+  return configuredDbPath;
+}
+
+export function closeDatabase() {
+  try {
+    db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+  } catch {
+    // Ignore checkpoint errors during shutdown if already closed
+  }
+  try {
+    if (db.isOpen) {
+      db.close();
+    }
+  } catch {
+    // Ignore double-close during shutdown
+  }
+}
 
 export function initDatabase() {
   db.exec(`

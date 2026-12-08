@@ -543,16 +543,34 @@ export async function evaluateMissedDoseEscalations(now: Date = new Date()) {
 }
 
 let schedulerTimer: NodeJS.Timeout | null = null;
+let isEvaluating = false;
+
+async function runSafeEvaluation() {
+  if (isEvaluating) return;
+  isEvaluating = true;
+  try {
+    await evaluateMissedDoseEscalations();
+  } finally {
+    isEvaluating = false;
+  }
+}
 
 export function startEscalationScheduler() {
   if (schedulerTimer) return;
-  void evaluateMissedDoseEscalations().catch((err) => {
+  void runSafeEvaluation().catch((err) => {
     console.error('[escalation] initial catch-up failed:', err);
   });
   schedulerTimer = setInterval(() => {
-    void evaluateMissedDoseEscalations().catch((err) => {
+    void runSafeEvaluation().catch((err) => {
       console.error('[escalation] periodic evaluation failed:', err);
     });
   }, 15_000);
   schedulerTimer.unref();
+}
+
+export function stopEscalationScheduler() {
+  if (schedulerTimer) {
+    clearInterval(schedulerTimer);
+    schedulerTimer = null;
+  }
 }

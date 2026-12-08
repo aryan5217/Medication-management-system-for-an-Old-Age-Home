@@ -3,7 +3,7 @@ import cors from 'cors';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { initDatabase } from './db.js';
+import { closeDatabase, db, initDatabase } from './db.js';
 import authRoutes from './routes/auth.js';
 import dashboardRoutes from './routes/dashboard.js';
 import residentRoutes from './routes/residents.js';
@@ -21,7 +21,7 @@ import familyRoutes from './routes/family.js';
 import doctorReportsRoutes from './routes/doctorReports.js';
 import mealSchedulesRoutes from './routes/mealSchedules.js';
 import escalationRoutes from './routes/escalations.js';
-import { startEscalationScheduler } from './services/escalationService.js';
+import { startEscalationScheduler, stopEscalationScheduler } from './services/escalationService.js';
 
 initDatabase();
 startEscalationScheduler();
@@ -29,6 +29,7 @@ startEscalationScheduler();
 const app = express();
 const PORT = Number(process.env.PORT) || 4000;
 const isProd = process.env.NODE_ENV === 'production';
+app.set('trust proxy', 1);
 
 const configuredOrigins = (process.env.CORS_ORIGIN || '')
   .split(',')
@@ -80,9 +81,21 @@ app.use(
 );
 app.use(express.json({ limit: '6mb' }));
 app.use('/uploads', express.static(uploadsDir));
+app.use('/uploads', (_req, res) => {
+  res.status(404).json({ error: 'Uploaded file not found.' });
+});
 
 app.get('/api/health', (_req, res) => {
-  res.json({ status: 'ok', service: 'MEDICARE API' });
+  try {
+    const row = db.prepare('SELECT 1 AS ok').get() as { ok: number } | undefined;
+    if (row?.ok !== 1) {
+      res.status(503).json({ status: 'error', service: 'MEDICARE API', database: 'unavailable' });
+      return;
+    }
+    res.json({ status: 'ok', service: 'MEDICARE API', database: 'connected' });
+  } catch {
+    res.status(503).json({ status: 'error', service: 'MEDICARE API', database: 'unavailable' });
+  }
 });
 
 app.use('/api/public', publicRoutes);
@@ -102,16 +115,22 @@ app.use('/api/family', familyRoutes);
 app.use('/api/doctor-reports', doctorReportsRoutes);
 app.use('/api/meal-schedules', mealSchedulesRoutes);
 app.use('/api/escalations', escalationRoutes);
+app.use('/api', (_req, res) => {
+  res.status(404).json({ error: 'API endpoint not found.' });
+});
 
 // Serve built client static bundle in production if present
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const clientDist = path.resolve(__dirname, '..', '..', 'client', 'dist');
-if (fs.existsSync(clientDist)) {
+const clientIndexHtml = path.join(clientDist, 'index.html');
+if (fs.existsSync(clientIndexHtml)) {
   app.use(express.static(clientDist));
   app.get('*', (_req, res) => {
-    res.sendFile(path.join(clientDist, 'index.html'));
+    res.sendFile(clientIndexHtml);
   });
+} else if (isProd) {
+  console.warn('[startup] Built client bundle not found at client/dist/index.html; run "npm run build" before starting in production.');
 }
 
 app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
@@ -121,6 +140,31 @@ app.use((err: unknown, _req: express.Request, res: express.Response, _next: expr
   }
 });
 
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   console.log(`MEDICARE server running on http://localhost:${PORT}`);
 });
+
+let shuttingDown = false;
+function gracefulShutdown(signal: string) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`[shutdown] Received ${signal}; stopping scheduler and closing server...`);
+  stopEscalationScheduler();
+
+  const forceTimer = setTimeout(() => {
+    console.error('[shutdown] Timed out waiting for HTTP connections; closing database and exiting.');
+    closeDatabase();
+    process.exit(1);
+  }, 10_000);
+  forceTimer.unref();
+
+  server.close(() => {
+    closeDatabase();
+    clearTimeout(forceTimer);
+    console.log('[shutdown] HTTP server and SQLite database closed cleanly.');
+    process.exit(0);
+  });
+}
+
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
