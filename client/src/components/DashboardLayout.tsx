@@ -161,15 +161,13 @@ export const DashboardLayout: React.FC = () => {
       >
         <Link
           to="/"
-          title={collapsed ? 'Dose Home' : undefined}
+          title={collapsed ? 'MedAlert Home' : undefined}
           className="hover:opacity-90 transition-opacity duration-micro"
         >
           {collapsed ? (
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-input border border-sidebar-muted/60 bg-sidebar-2 font-display text-sm font-bold text-sidebar-ink">
-              D
-            </span>
+            <Logo surface="dark" size="sm" iconOnly />
           ) : (
-            <Logo variant="light" size="sm" />
+            <Logo surface="dark" size="sm" />
           )}
         </Link>
         {isMobileDrawer && (

@@ -124,7 +124,7 @@ export const LoginPage: React.FC = () => {
         />
         <div className="relative z-10">
           <Link to="/" className="hover:opacity-85 transition-opacity duration-micro inline-block">
-            <Logo variant="dark" showTagline />
+            <Logo surface="light" showTagline />
           </Link>
         </div>
 
@@ -154,7 +154,7 @@ export const LoginPage: React.FC = () => {
         <header className="flex items-center justify-between max-w-md w-full mx-auto lg:max-w-lg">
           <div className="lg:hidden">
             <Link to="/" className="hover:opacity-85 transition-opacity inline-block">
-              <Logo variant="dark" size="sm" />
+              <Logo surface="light" size="sm" />
             </Link>
           </div>
           <Link
@@ -345,7 +345,7 @@ export const LoginPage: React.FC = () => {
         </main>
 
         <footer className="max-w-md w-full mx-auto text-xs text-muted">
-          Medicare: caring for every dose, protecting every life.
+          MedAlert: caring for every dose, protecting every life.
         </footer>
       </div>
     </div>

@@ -46,10 +46,10 @@ export const LandingLayout: React.FC<LandingLayoutProps> = ({
         <div className="container h-[72px] flex items-center justify-between gap-6">
           <Link
             to="/"
-            aria-label="Medicare Home"
+            aria-label="MedAlert Home"
             className="hover:opacity-85 transition-opacity duration-micro shrink-0"
           >
-            <Logo variant="dark" size="sm" />
+            <Logo surface="light" size="sm" />
           </Link>
 
           <nav className="hidden lg:flex items-center gap-7 text-sm" aria-label="Main Navigation">
@@ -101,7 +101,7 @@ export const LandingLayout: React.FC<LandingLayoutProps> = ({
       <footer className="relative z-10 border-t border-rule bg-paper-2/50">
         <div className="container py-10 flex flex-col md:flex-row md:items-end justify-between gap-6">
           <div className="space-y-2 max-w-md">
-            <Logo variant="dark" size="sm" />
+            <Logo surface="light" size="sm" />
             <p className="text-sm text-ink-2 leading-relaxed">
               Built for nurses, caregivers, and senior-living care teams who verify every dose by hand and record.
             </p>

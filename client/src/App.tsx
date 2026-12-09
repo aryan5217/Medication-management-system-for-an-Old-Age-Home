@@ -9,6 +9,7 @@ import { LandingPage } from './pages/LandingPage';
 import { AboutPage, ContactPage, FeaturesPage, HowItWorksPage } from './pages/InfoPages';
 import { LoginPage } from './pages/LoginPage';
 import { DashboardLayout } from './components/DashboardLayout';
+import { Logo } from './components/Logo';
 import { DashboardPage } from './pages/DashboardPage';
 import { ResidentsPage } from './pages/ResidentsPage';
 import { PrescriptionsPage } from './pages/PrescriptionsPage';
@@ -36,8 +37,9 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode; roles?: StaffRole[] 
   const { user, loading } = useAuth();
   if (loading) {
     return (
-      <div className="min-h-[100dvh] bg-paper flex items-center justify-center text-sm text-muted">
-        Loading care workspace...
+      <div className="min-h-[100dvh] bg-paper flex flex-col items-center justify-center gap-3 text-sm text-muted">
+        <Logo surface="auto" size="lg" />
+        <span>Loading care workspace...</span>
       </div>
     );
   }

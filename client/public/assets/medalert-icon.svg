@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="6 11 116 111" fill="none" role="img" aria-label="MedAlert">
+  <defs>
+    <mask id="medalert-icon-red-mask">
+      <rect x="0" y="0" width="128" height="128" fill="white" />
+      <rect x="57" y="58.5" width="14" height="29" rx="3.4" fill="black" />
+      <rect x="49.5" y="66" width="29" height="14" rx="3.4" fill="black" />
+    </mask>
+    <mask id="medalert-icon-ecg-mask">
+      <rect x="0" y="0" width="128" height="128" fill="white" />
+      <path
+        d="M50.5 73H57.5L59.8 68.5L62.8 78.5L66 66L69 75L71 73H77.5"
+        stroke="black"
+        stroke-width="2.6"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+    </mask>
+    <clipPath id="medalert-icon-lower-pill">
+      <rect x="49" y="73" width="30" height="31.5" />
+    </clipPath>
+  </defs>
+
+  <!-- Crisp transparent standalone icon for favicon & compact spaces -->
+  <line x1="64" y1="21.5" x2="64" y2="35.5" stroke="#164431" stroke-width="7" stroke-linecap="round" />
+  <rect x="53" y="16.5" width="22" height="6.8" rx="3.4" fill="#164431" />
+
+  <line x1="40.5" y1="103" x2="32.5" y2="116" stroke="#164431" stroke-width="7.5" stroke-linecap="round" />
+  <line x1="87.5" y1="103" x2="95.5" y2="116" stroke="#164431" stroke-width="7.5" stroke-linecap="round" />
+
+  <g transform="translate(30 39) rotate(-38)">
+    <path d="M-14.5 1.5C-14.5-9 -7.5-14 0-14C7.5-14 14.5-9 14.5 1.5C14.5 3.6 13 4.5 10 4.5H-10C-13 4.5 -14.5 3.6 -14.5 1.5Z" fill="#EE4B4B" />
+    <path d="M-9.5-1.5C-8.8-6 -5.8-9 -2-9.5" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" />
+    <path d="M-9.5-18A15.5 15.5 0 0 1 9.5-18" stroke="#164431" stroke-width="3.6" stroke-linecap="round" />
+    <path d="M-13-24A21.5 21.5 0 0 1 13-24" stroke="#164431" stroke-width="3.6" stroke-linecap="round" />
+  </g>
+
+  <g transform="translate(98 39) rotate(38)">
+    <path d="M-14.5 1.5C-14.5-9 -7.5-14 0-14C7.5-14 14.5-9 14.5 1.5C14.5 3.6 13 4.5 10 4.5H-10C-13 4.5 -14.5 3.6 -14.5 1.5Z" fill="#EE4B4B" />
+    <path d="M-9.5-1.5C-8.8-6 -5.8-9 -2-9.5" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" />
+    <path d="M-9.5-18A15.5 15.5 0 0 1 9.5-18" stroke="#164431" stroke-width="3.6" stroke-linecap="round" />
+    <path d="M-13-24A21.5 21.5 0 0 1 13-24" stroke="#164431" stroke-width="3.6" stroke-linecap="round" />
+  </g>
+
+  <circle cx="64" cy="73" r="37.5" stroke="#164431" stroke-width="7.5" />
+
+  <g stroke="#164431" stroke-linecap="round">
+    <line x1="29" y1="73" x2="37.5" y2="73" stroke-width="3.6" />
+    <line x1="90.5" y1="73" x2="99" y2="73" stroke-width="3.6" />
+    <line x1="33.5" y1="56.5" x2="39.5" y2="59.8" stroke-width="3.4" />
+    <line x1="33.5" y1="89.5" x2="39.5" y2="86.2" stroke-width="3.4" />
+    <line x1="94.5" y1="56.5" x2="88.5" y2="59.8" stroke-width="3.4" />
+    <line x1="94.5" y1="89.5" x2="88.5" y2="86.2" stroke-width="3.4" />
+  </g>
+
+  <g clip-path="url(#medalert-icon-lower-pill)" mask="url(#medalert-icon-red-mask)">
+    <rect x="49" y="42" width="30" height="62" rx="15" fill="#EE4B4B" />
+    <path d="M54.5 82.5V90C54.5 93.2 56.2 95.8 59.2 97.4" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" />
+  </g>
+
+  <g mask="url(#medalert-icon-red-mask)">
+    <line x1="47.5" y1="73" x2="80.5" y2="73" stroke="#164431" stroke-width="3.6" />
+  </g>
+
+  <rect x="47.5" y="40.5" width="33" height="65" rx="16.5" stroke="#164431" stroke-width="4.8" />
+
+  <g mask="url(#medalert-icon-ecg-mask)">
+    <rect x="59" y="60.5" width="10" height="25" rx="2.2" fill="#164431" />
+    <rect x="51.5" y="68" width="25" height="10" rx="2.2" fill="#164431" />
+  </g>
+</svg>

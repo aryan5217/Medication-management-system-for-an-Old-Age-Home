@@ -45,7 +45,7 @@ export const MobileNavOverlay: React.FC<MobileNavOverlayProps> = ({
       className="fixed inset-0 z-[400] dose-paper-grain text-ink flex flex-col justify-between px-6 py-6"
     >
       <div className="flex items-center justify-between border-b border-rule pb-4">
-        <Logo variant="dark" size="sm" />
+        <Logo surface="light" size="sm" />
         <button
           ref={closeButtonRef}
           type="button"
