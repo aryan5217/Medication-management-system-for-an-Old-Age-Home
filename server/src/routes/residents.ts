@@ -2,9 +2,11 @@ import { Router } from 'express';
 import { db } from '../db.js';
 import { AuthedRequest, logAudit, requireAuth, requireRole } from '../middleware/auth.js';
 import { describeFoodTiming, getMealSchedules } from '../services/foodTiming.js';
+import residentStaffRoutes from './residentStaff.js';
 
 const router = Router();
 router.use(requireAuth, requireRole('Administrator', 'Manager', 'Nurse', 'Caregiver', 'Doctor'));
+router.use('/', residentStaffRoutes);
 
 router.get('/', (req, res) => {
   const { search = '', wing = '', status = '' } = req.query as Record<string, string>;

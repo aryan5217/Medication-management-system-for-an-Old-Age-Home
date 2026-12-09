@@ -13,6 +13,11 @@ const DEMO_ACCOUNTS_DIRECTORY = [
   { role: 'Family', email: 'family@medicare.org', code: 'STF-006' },
 ] as const;
 
+const DEMO_RESIDENTS_DIRECTORY = [
+  { code: 'RES-1001', name: 'Arthur Pendelton', room: '104-A' },
+  { code: 'RES-1004', name: 'Evelyn Vance-Miller', room: '205-C' },
+] as const;
+
 router.get('/config', (_req, res) => {
   if (!isExplicitDemoMode()) {
     res.json({ demoMode: false });
@@ -23,6 +28,7 @@ router.get('/config', (_req, res) => {
     demoMode: true,
     notificationMode: getEffectiveNotificationMode(),
     demoAccounts: DEMO_ACCOUNTS_DIRECTORY,
+    demoResidents: DEMO_RESIDENTS_DIRECTORY,
   });
 });
 

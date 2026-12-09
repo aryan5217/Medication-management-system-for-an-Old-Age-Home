@@ -3,7 +3,7 @@ import { AlertCircle, CheckCircle2, Clock, Save, ShieldAlert } from 'lucide-reac
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { MissedDoseEscalation, NotificationDelivery } from '../types';
+import { MissedDoseEscalation, NotificationDelivery, ResidentSosEventRecord } from '../types';
 import { TableSkeleton } from '../components/Skeleton';
 import { Modal } from '../components/Modal';
 import { Button } from '../components/ui/Button';
@@ -19,6 +19,7 @@ interface EscalationsPayload {
     escalation_auto_enabled: string;
   };
   deliveries: NotificationDelivery[];
+  sosEvents?: ResidentSosEventRecord[];
 }
 
 const stageLabels: Record<number, string> = {
@@ -51,6 +52,28 @@ export const EscalationsPage: React.FC = () => {
   const [resolveTarget, setResolveTarget] = useState<MissedDoseEscalation | null>(null);
   const [resolutionNote, setResolutionNote] = useState('');
   const [resolving, setResolving] = useState(false);
+
+  const handleAcknowledgeSos = async (sosId: number) => {
+    try {
+      await api.post(`/escalations/sos/${sosId}/acknowledge`);
+      showToast('success', 'Resident SOS acknowledged');
+      loadEscalations();
+    } catch {
+      showToast('error', 'Failed to acknowledge SOS');
+    }
+  };
+
+  const handleResolveSos = async (sosId: number) => {
+    try {
+      await api.post(`/escalations/sos/${sosId}/resolve`, {
+        resolution_note: 'Resident assessed clinically and alert resolved by care team.',
+      });
+      showToast('success', 'Resident SOS resolved');
+      loadEscalations();
+    } catch {
+      showToast('error', 'Failed to resolve SOS');
+    }
+  };
 
   const loadEscalations = useCallback(async () => {
     setLoading(true);
@@ -260,6 +283,60 @@ export const EscalationsPage: React.FC = () => {
               </Button>
             )}
           </form>
+
+          {data.sosEvents && data.sosEvents.length > 0 && (
+            <section className="rounded-card border-2 border-error/40 bg-error-soft/30 p-5 space-y-3">
+              <h2 className="font-display text-base font-bold text-error-ink flex items-center gap-2">
+                <ShieldAlert className="h-5 w-5" />
+                <span>Resident Portal Emergency SOS Alerts</span>
+              </h2>
+              <div className="space-y-2.5">
+                {data.sosEvents.map((sos) => (
+                  <div
+                    key={sos.id}
+                    className="rounded-card border border-rule bg-surface p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-display text-sm font-bold text-ink">
+                          {sos.resident_name} ({sos.resident_code}) · Rm {sos.room_number}
+                        </span>
+                        <span
+                          className={`rounded-pill px-2 py-0.5 font-mono text-[11px] font-semibold ${
+                            sos.status === 'Active'
+                              ? 'bg-error text-white'
+                              : sos.status === 'Acknowledged'
+                              ? 'bg-warning-soft text-warning-ink'
+                              : 'bg-success-soft text-success-ink'
+                          }`}
+                        >
+                          {sos.status}
+                        </span>
+                      </div>
+                      <p className="text-ink-2">
+                        Trigger ({sos.source}): <span className="font-semibold">&quot;{sos.trigger_phrase}&quot;</span>
+                      </p>
+                      <p className="text-muted font-mono">
+                        Nurse: {sos.nurse_name || 'Assigned'} · Doctor: {sos.doctor_name || 'Assigned'}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2 shrink-0">
+                      {sos.status === 'Active' && (
+                        <Button size="sm" variant="secondary" onClick={() => void handleAcknowledgeSos(sos.id)}>
+                          Acknowledge
+                        </Button>
+                      )}
+                      {sos.status !== 'Resolved' && canResolve && (
+                        <Button size="sm" variant="primary" onClick={() => void handleResolveSos(sos.id)}>
+                          Resolve SOS
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
 
           {data.escalations.length === 0 ? (
             <EmptyState

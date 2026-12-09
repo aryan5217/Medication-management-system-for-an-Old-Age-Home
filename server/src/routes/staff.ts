@@ -9,7 +9,7 @@ router.use(requireAuth);
 router.get('/', requireRole('Administrator', 'Manager'), (_req, res) => {
   const staff = db
     .prepare(
-      `SELECT id, staff_code, name, email, role, shift, license_no, phone, photo_url, active, created_at
+      `SELECT id, staff_code, name, email, role, shift, license_no, phone, photo_url, video_meeting_url, active, created_at
        FROM staff
        ORDER BY role ASC, name ASC`
     )
@@ -79,19 +79,33 @@ router.patch('/:id', requireRole('Administrator', 'Manager'), (req: AuthedReques
     return;
   }
 
-  const { name, role, shift, license_no, phone, photo_url, active } = req.body as {
+  const { name, role, shift, license_no, phone, photo_url, video_meeting_url, active } = req.body as {
     name?: string;
     role?: StaffRole;
     shift?: string;
     license_no?: string;
     phone?: string;
     photo_url?: string;
+    video_meeting_url?: string;
     active?: boolean;
   };
 
   if (id === req.user!.id && active === false) {
     res.status(400).json({ error: 'You cannot deactivate your own active session account.' });
     return;
+  }
+
+  let cleanMeetingUrl: string | null = null;
+  if (typeof video_meeting_url === 'string') {
+    const trimmed = video_meeting_url.trim();
+    if (trimmed === '') {
+      cleanMeetingUrl = '';
+    } else if (/^https:\/\//i.test(trimmed)) {
+      cleanMeetingUrl = trimmed.slice(0, 300);
+    } else {
+      res.status(400).json({ error: 'Video meeting URL must start with https://' });
+      return;
+    }
   }
 
   db.prepare(
@@ -102,6 +116,7 @@ router.patch('/:id', requireRole('Administrator', 'Manager'), (req: AuthedReques
          license_no = COALESCE(?, license_no),
          phone = COALESCE(?, phone),
          photo_url = COALESCE(?, photo_url),
+         video_meeting_url = COALESCE(?, video_meeting_url),
          active = COALESCE(?, active)
      WHERE id = ?`
   ).run(
@@ -111,13 +126,14 @@ router.patch('/:id', requireRole('Administrator', 'Manager'), (req: AuthedReques
     typeof license_no === 'string' ? license_no : null,
     typeof phone === 'string' ? phone : null,
     typeof photo_url === 'string' ? photo_url : null,
+    cleanMeetingUrl,
     typeof active === 'boolean' ? (active ? 1 : 0) : null,
     id
   );
 
   logAudit(req.user!, 'STAFF_UPDATED', 'staff', target.staff_code, `Updated staff settings for ${target.name}.`);
   const updated = db
-    .prepare(`SELECT id, staff_code, name, email, role, shift, license_no, phone, photo_url, active, created_at FROM staff WHERE id = ?`)
+    .prepare(`SELECT id, staff_code, name, email, role, shift, license_no, phone, photo_url, video_meeting_url, active, created_at FROM staff WHERE id = ?`)
     .get(id);
   res.json({ member: updated });
 });

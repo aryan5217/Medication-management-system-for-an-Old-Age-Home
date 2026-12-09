@@ -78,6 +78,7 @@ router.post('/', requireRole('Administrator', 'Manager', 'Nurse', 'Doctor'), asy
     schedule_times,
     prescribing_doctor,
     instructions = '',
+    indication = '',
     food_timing = 'unspecified',
     food_timing_minutes = null,
     start_date,
@@ -93,6 +94,7 @@ router.post('/', requireRole('Administrator', 'Manager', 'Nurse', 'Doctor'), asy
     schedule_times?: string[];
     prescribing_doctor?: string;
     instructions?: string;
+    indication?: string;
     food_timing?: string;
     food_timing_minutes?: number | null;
     start_date?: string;
@@ -130,9 +132,9 @@ router.post('/', requireRole('Administrator', 'Manager', 'Nurse', 'Doctor'), asy
     .prepare(
       `INSERT INTO prescriptions (
          rx_code, resident_id, inventory_id, medicine_name, dosage, route, frequency,
-         schedule_times, prescribing_doctor, instructions, food_timing, food_timing_minutes,
+         schedule_times, prescribing_doctor, instructions, indication, food_timing, food_timing_minutes,
          start_date, end_date, status, created_by
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       rxCode,
@@ -145,6 +147,7 @@ router.post('/', requireRole('Administrator', 'Manager', 'Nurse', 'Doctor'), asy
       JSON.stringify(validTimes),
       prescribing_doctor.trim(),
       instructions.trim(),
+      typeof indication === 'string' ? indication.trim() : '',
       cleanFoodTiming,
       cleanFoodMins,
       start_date,
@@ -200,6 +203,7 @@ router.put('/:id', requireRole('Administrator', 'Manager', 'Nurse', 'Doctor'), a
     schedule_times,
     prescribing_doctor,
     instructions = '',
+    indication,
     food_timing = 'unspecified',
     food_timing_minutes = null,
     start_date,
@@ -214,6 +218,7 @@ router.put('/:id', requireRole('Administrator', 'Manager', 'Nurse', 'Doctor'), a
     schedule_times?: string[];
     prescribing_doctor?: string;
     instructions?: string;
+    indication?: string;
     food_timing?: string;
     food_timing_minutes?: number | null;
     start_date?: string;
@@ -241,7 +246,9 @@ router.put('/:id', requireRole('Administrator', 'Manager', 'Nurse', 'Doctor'), a
   db.prepare(
     `UPDATE prescriptions
      SET inventory_id = ?, medicine_name = ?, dosage = ?, route = ?, frequency = ?,
-         schedule_times = ?, prescribing_doctor = ?, instructions = ?, food_timing = ?, food_timing_minutes = ?,
+         schedule_times = ?, prescribing_doctor = ?, instructions = ?,
+         indication = COALESCE(?, indication),
+         food_timing = ?, food_timing_minutes = ?,
          start_date = ?, end_date = ?, status = ?
      WHERE id = ?`
   ).run(
@@ -253,6 +260,7 @@ router.put('/:id', requireRole('Administrator', 'Manager', 'Nurse', 'Doctor'), a
     JSON.stringify(validTimes),
     prescribing_doctor.trim(),
     instructions.trim(),
+    typeof indication === 'string' ? indication.trim() : null,
     cleanFoodTiming,
     cleanFoodMins,
     start_date,

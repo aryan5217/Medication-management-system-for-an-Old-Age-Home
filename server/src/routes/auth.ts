@@ -79,9 +79,47 @@ router.post('/login', (req, res) => {
 });
 
 router.get('/me', requireAuth, (req: AuthedRequest, res) => {
+  if (req.user!.role === 'Resident' && req.user!.residentId) {
+    const resident = db
+      .prepare(
+        `SELECT r.id, r.resident_code, r.full_name, r.room_number, r.wing, r.photo_url
+         FROM residents r
+         JOIN resident_portal_accounts rpa ON rpa.resident_id = r.id
+         WHERE r.id = ?`
+      )
+      .get(req.user!.residentId) as
+      | {
+          id: number;
+          resident_code: string;
+          full_name: string;
+          room_number: string;
+          wing: string;
+          photo_url: string;
+        }
+      | undefined;
+    if (!resident) {
+      res.status(401).json({ error: 'Resident account not found.' });
+      return;
+    }
+    res.json({
+      user: {
+        id: resident.id,
+        staff_code: resident.resident_code,
+        name: resident.full_name,
+        email: '',
+        role: 'Resident',
+        shift: `Room ${resident.room_number} (${resident.wing})`,
+        photo_url: resident.photo_url || '',
+        residentId: resident.id,
+        subType: 'resident',
+      },
+    });
+    return;
+  }
+
   const staff = db
     .prepare(
-      `SELECT id, staff_code, name, email, role, shift, license_no, phone, photo_url, active, created_at
+      `SELECT id, staff_code, name, email, role, shift, photo_url, license_no, phone, active, created_at
        FROM staff WHERE id = ?`
     )
     .get(req.user!.id);

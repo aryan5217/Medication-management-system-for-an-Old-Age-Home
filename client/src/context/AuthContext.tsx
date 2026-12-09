@@ -6,6 +6,12 @@ interface AuthContextValue {
   user: StaffUser | null;
   loading: boolean;
   login: (identifier: string, password: string, rememberMe: boolean) => Promise<StaffUser>;
+  loginResident: (params: {
+    residentCode?: string;
+    qrChallengeToken?: string;
+    pin: string;
+    rememberMe?: boolean;
+  }) => Promise<StaffUser>;
   logout: () => void;
   refreshUser: () => Promise<void>;
 }
@@ -49,13 +55,34 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return data.user;
   };
 
+  const loginResident = async ({
+    residentCode,
+    qrChallengeToken,
+    pin,
+    rememberMe = false,
+  }: {
+    residentCode?: string;
+    qrChallengeToken?: string;
+    pin: string;
+    rememberMe?: boolean;
+  }) => {
+    const { data } = await api.post<{ token: string; user: StaffUser }>('/resident-auth/login', {
+      residentCode,
+      qrChallengeToken,
+      pin,
+    });
+    setStoredToken(data.token, rememberMe);
+    setUser(data.user);
+    return data.user;
+  };
+
   const logout = () => {
     clearStoredToken();
     setUser(null);
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout, refreshUser }}>
+    <AuthContext.Provider value={{ user, loading, login, loginResident, logout, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );

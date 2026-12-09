@@ -69,13 +69,20 @@ export const MobileNavOverlay: React.FC<MobileNavOverlayProps> = ({
           </Link>
         ))}
 
-        <div className="pt-5">
+        <div className="pt-5 space-y-2.5">
           <Link
             to={isAuthenticated ? '/app/dashboard' : '/login'}
             onClick={onClose}
             className="dose-btn dose-btn--primary w-full justify-center"
           >
             {isAuthenticated ? 'Open Care Workspace' : 'Staff Sign In'}
+          </Link>
+          <Link
+            to="/resident-login"
+            onClick={onClose}
+            className="dose-btn dose-btn--secondary w-full justify-center"
+          >
+            Resident Health Portal
           </Link>
         </div>
       </nav>

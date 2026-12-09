@@ -1,3 +1,4 @@
+import './loadEnv.js';
 import express from 'express';
 import cors from 'cors';
 import path from 'node:path';
@@ -21,6 +22,8 @@ import familyRoutes from './routes/family.js';
 import doctorReportsRoutes from './routes/doctorReports.js';
 import mealSchedulesRoutes from './routes/mealSchedules.js';
 import escalationRoutes from './routes/escalations.js';
+import residentAuthRoutes from './routes/residentAuth.js';
+import residentPortalRoutes from './routes/residentPortal.js';
 import { startEscalationScheduler, stopEscalationScheduler } from './services/escalationService.js';
 
 initDatabase();
@@ -124,6 +127,8 @@ app.use('/api/family', familyRoutes);
 app.use('/api/doctor-reports', doctorReportsRoutes);
 app.use('/api/meal-schedules', mealSchedulesRoutes);
 app.use('/api/escalations', escalationRoutes);
+app.use('/api/resident-auth', residentAuthRoutes);
+app.use('/api/resident-portal', residentPortalRoutes);
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'API endpoint not found.' });
 });

@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import bcrypt from 'bcryptjs';
 
@@ -226,7 +227,7 @@ export function initDatabase() {
       notification_id INTEGER REFERENCES notifications(id) ON DELETE SET NULL,
       recipient_user_id INTEGER REFERENCES staff(id) ON DELETE SET NULL,
       resident_id INTEGER REFERENCES residents(id) ON DELETE CASCADE,
-      event_type TEXT NOT NULL CHECK(event_type IN ('dose_administered', 'dose_missed', 'prescription_changed', 'escalation_stage_1', 'escalation_stage_2', 'escalation_stage_3')),
+      event_type TEXT NOT NULL CHECK(event_type IN ('dose_administered', 'dose_missed', 'prescription_changed', 'escalation_stage_1', 'escalation_stage_2', 'escalation_stage_3', 'resident_sos')),
       channel TEXT NOT NULL CHECK(channel IN ('in_app', 'whatsapp', 'sms')),
       recipient_contact TEXT DEFAULT '',
       message_preview TEXT NOT NULL,
@@ -282,6 +283,132 @@ export function initDatabase() {
 
     CREATE INDEX IF NOT EXISTS idx_escalations_status ON missed_dose_escalations(status, current_stage);
     CREATE INDEX IF NOT EXISTS idx_escalations_resident ON missed_dose_escalations(resident_id, status);
+
+    CREATE TABLE IF NOT EXISTS resident_portal_accounts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      resident_id INTEGER UNIQUE NOT NULL REFERENCES residents(id) ON DELETE CASCADE,
+      pin_hash TEXT NOT NULL,
+      active INTEGER NOT NULL DEFAULT 1,
+      failed_attempts INTEGER NOT NULL DEFAULT 0,
+      locked_until TEXT DEFAULT NULL,
+      last_login_at TEXT DEFAULT NULL,
+      created_by INTEGER REFERENCES staff(id) ON DELETE SET NULL,
+      updated_by INTEGER REFERENCES staff(id) ON DELETE SET NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS resident_qr_credentials (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      resident_id INTEGER NOT NULL REFERENCES residents(id) ON DELETE CASCADE,
+      token_hash TEXT UNIQUE NOT NULL,
+      token_preview TEXT NOT NULL,
+      label TEXT NOT NULL DEFAULT 'Primary Wristband',
+      active INTEGER NOT NULL DEFAULT 1,
+      created_by INTEGER REFERENCES staff(id) ON DELETE SET NULL,
+      revoked_by INTEGER REFERENCES staff(id) ON DELETE SET NULL,
+      revoked_at TEXT DEFAULT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_resident_qr_resident ON resident_qr_credentials(resident_id, active);
+
+    CREATE TABLE IF NOT EXISTS resident_vitals (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      resident_id INTEGER NOT NULL REFERENCES residents(id) ON DELETE CASCADE,
+      systolic_bp INTEGER DEFAULT NULL,
+      diastolic_bp INTEGER DEFAULT NULL,
+      pulse_bpm INTEGER DEFAULT NULL,
+      temperature_c REAL DEFAULT NULL,
+      blood_glucose_mg_dl REAL DEFAULT NULL,
+      oxygen_sat_pct INTEGER DEFAULT NULL,
+      weight_kg REAL DEFAULT NULL,
+      recorded_at TEXT NOT NULL,
+      recorded_by INTEGER REFERENCES staff(id) ON DELETE SET NULL,
+      recorded_by_name TEXT NOT NULL DEFAULT '',
+      notes TEXT DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_resident_vitals_lookup ON resident_vitals(resident_id, recorded_at DESC, id DESC);
+
+    CREATE TABLE IF NOT EXISTS resident_notes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      resident_id INTEGER NOT NULL REFERENCES residents(id) ON DELETE CASCADE,
+      author_type TEXT NOT NULL DEFAULT 'Resident' CHECK(author_type IN ('Resident', 'Staff')),
+      author_user_id INTEGER DEFAULT NULL,
+      category TEXT NOT NULL DEFAULT 'general',
+      title TEXT NOT NULL,
+      content TEXT NOT NULL,
+      is_private INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'Open' CHECK(status IN ('Open', 'Acknowledged', 'Resolved')),
+      staff_response TEXT DEFAULT '',
+      responded_by INTEGER REFERENCES staff(id) ON DELETE SET NULL,
+      responded_by_name TEXT DEFAULT '',
+      responded_at TEXT DEFAULT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_resident_notes_lookup ON resident_notes(resident_id, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS resident_needs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      resident_id INTEGER NOT NULL REFERENCES residents(id) ON DELETE CASCADE,
+      title TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'assistance',
+      urgency TEXT NOT NULL DEFAULT 'Normal' CHECK(urgency IN ('Normal', 'Soon', 'Urgent')),
+      status TEXT NOT NULL DEFAULT 'Open' CHECK(status IN ('Open', 'In Progress', 'Completed', 'Cancelled')),
+      details TEXT DEFAULT '',
+      staff_note TEXT DEFAULT '',
+      resolved_by INTEGER REFERENCES staff(id) ON DELETE SET NULL,
+      resolved_by_name TEXT DEFAULT '',
+      resolved_at TEXT DEFAULT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_resident_needs_lookup ON resident_needs(resident_id, status, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS resident_sos_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      resident_id INTEGER NOT NULL REFERENCES residents(id) ON DELETE CASCADE,
+      source TEXT NOT NULL CHECK(source IN ('text', 'voice', 'button')),
+      trigger_phrase TEXT NOT NULL,
+      raw_message TEXT NOT NULL,
+      severity TEXT NOT NULL DEFAULT 'critical' CHECK(severity IN ('critical', 'high')),
+      status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Acknowledged', 'Resolved')),
+      dedup_key TEXT DEFAULT NULL,
+      assigned_nurse_id INTEGER REFERENCES staff(id) ON DELETE SET NULL,
+      assigned_doctor_id INTEGER REFERENCES staff(id) ON DELETE SET NULL,
+      assigned_caregiver_id INTEGER REFERENCES staff(id) ON DELETE SET NULL,
+      notification_id INTEGER REFERENCES notifications(id) ON DELETE SET NULL,
+      acknowledged_by INTEGER REFERENCES staff(id) ON DELETE SET NULL,
+      acknowledged_at TEXT DEFAULT NULL,
+      resolved_by INTEGER REFERENCES staff(id) ON DELETE SET NULL,
+      resolved_at TEXT DEFAULT NULL,
+      resolution_note TEXT DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_resident_sos_active ON resident_sos_events(resident_id, status, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS ai_assistant_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      resident_id INTEGER NOT NULL REFERENCES residents(id) ON DELETE CASCADE,
+      channel TEXT NOT NULL CHECK(channel IN ('text', 'voice')),
+      intent_category TEXT NOT NULL,
+      sos_triggered INTEGER NOT NULL DEFAULT 0,
+      used_gemini INTEGER NOT NULL DEFAULT 0,
+      fallback_used INTEGER NOT NULL DEFAULT 0,
+      model_name TEXT DEFAULT '',
+      response_status TEXT NOT NULL DEFAULT 'ok',
+      latency_ms INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_ai_logs_resident ON ai_assistant_logs(resident_id, created_at DESC);
   `);
 
   // Safe schema column additions BEFORE table-rebuild migrations
@@ -292,10 +419,13 @@ export function initDatabase() {
     }
   };
   ensureColumn('staff', 'photo_url', "TEXT DEFAULT ''");
+  ensureColumn('staff', 'video_meeting_url', "TEXT DEFAULT ''");
   ensureColumn('residents', 'photo_url', "TEXT DEFAULT ''");
   ensureColumn('residents', 'primary_physician_id', 'INTEGER REFERENCES staff(id) ON DELETE SET NULL');
   ensureColumn('prescriptions', 'food_timing', "TEXT NOT NULL DEFAULT 'unspecified'");
   ensureColumn('prescriptions', 'food_timing_minutes', 'INTEGER DEFAULT NULL');
+  ensureColumn('prescriptions', 'indication', "TEXT DEFAULT ''");
+  ensureColumn('family_resident_links', 'video_meeting_url', "TEXT DEFAULT ''");
 
   // Safe non-destructive CHECK constraint migrations for pre-existing SQLite databases
   const staffTableDef = db
@@ -361,6 +491,59 @@ export function initDatabase() {
         FROM medication_schedules;
         DROP TABLE medication_schedules;
         ALTER TABLE medication_schedules_migrated RENAME TO medication_schedules;
+      `);
+      db.exec('COMMIT;');
+    } catch (err) {
+      db.exec('ROLLBACK;');
+      throw err;
+    } finally {
+      db.exec('PRAGMA foreign_keys = ON;');
+    }
+  }
+
+  const deliveriesTableDef = db
+    .prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'notification_deliveries'`)
+    .get() as { sql: string } | undefined;
+  if (deliveriesTableDef && !deliveriesTableDef.sql.includes("'resident_sos'")) {
+    db.exec('PRAGMA foreign_keys = OFF;');
+    db.exec('BEGIN IMMEDIATE;');
+    try {
+      db.exec(`
+        CREATE TABLE notification_deliveries_migrated (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          event_key TEXT NOT NULL,
+          notification_id INTEGER REFERENCES notifications(id) ON DELETE SET NULL,
+          recipient_user_id INTEGER REFERENCES staff(id) ON DELETE SET NULL,
+          resident_id INTEGER REFERENCES residents(id) ON DELETE CASCADE,
+          event_type TEXT NOT NULL CHECK(event_type IN ('dose_administered', 'dose_missed', 'prescription_changed', 'escalation_stage_1', 'escalation_stage_2', 'escalation_stage_3', 'resident_sos')),
+          channel TEXT NOT NULL CHECK(channel IN ('in_app', 'whatsapp', 'sms')),
+          recipient_contact TEXT DEFAULT '',
+          message_preview TEXT NOT NULL,
+          provider_name TEXT NOT NULL,
+          mode TEXT NOT NULL CHECK(mode IN ('simulated', 'live')),
+          status TEXT NOT NULL CHECK(status IN ('sent', 'simulated', 'failed', 'skipped_no_consent', 'skipped_disabled')),
+          attempt_count INTEGER NOT NULL DEFAULT 1,
+          provider_message_id TEXT DEFAULT '',
+          error_message TEXT DEFAULT '',
+          medication_name TEXT DEFAULT '',
+          dose_info TEXT DEFAULT '',
+          created_at TEXT NOT NULL DEFAULT (datetime('now')),
+          updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+          UNIQUE(event_key, recipient_user_id, channel)
+        );
+        INSERT INTO notification_deliveries_migrated (
+          id, event_key, notification_id, recipient_user_id, resident_id, event_type, channel,
+          recipient_contact, message_preview, provider_name, mode, status, attempt_count,
+          provider_message_id, error_message, medication_name, dose_info, created_at, updated_at
+        )
+        SELECT id, event_key, notification_id, recipient_user_id, resident_id, event_type, channel,
+          recipient_contact, message_preview, provider_name, mode, status, attempt_count,
+          provider_message_id, error_message, medication_name, dose_info, created_at, updated_at
+        FROM notification_deliveries;
+        DROP TABLE notification_deliveries;
+        ALTER TABLE notification_deliveries_migrated RENAME TO notification_deliveries;
+        CREATE INDEX IF NOT EXISTS idx_deliveries_recipient ON notification_deliveries(recipient_user_id, created_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_deliveries_resident ON notification_deliveries(resident_id, created_at DESC);
       `);
       db.exec('COMMIT;');
     } catch (err) {
@@ -801,25 +984,25 @@ function seedInitialData() {
   const insertRx = db.prepare(`
     INSERT INTO prescriptions (
       rx_code, resident_id, inventory_id, medicine_name, dosage, route, frequency,
-      schedule_times, prescribing_doctor, instructions, food_timing, food_timing_minutes,
+      schedule_times, prescribing_doctor, instructions, indication, food_timing, food_timing_minutes,
       start_date, end_date, status, created_by
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', 'Active', 1)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', 'Active', 1)
   `);
 
   // Choose times spanning morning, midday, evening, and night so every viewing hour has Scheduled, Pending, and Overdue items!
   const rxSeeds = [
-    ['RX-3001', 1, 1, 'Lisinopril 10 mg', '1 Tablet (10 mg)', 'Oral', 'Once Daily', JSON.stringify(['08:00']), 'Dr. Julian Mercer', 'Check blood pressure before dosing.', 'no_restriction', null, thirtyDaysAgo],
-    ['RX-3002', 1, 2, 'Metformin XR 500 mg', '1 Tablet (500 mg)', 'Oral', 'Twice Daily', JSON.stringify(['08:30', '20:00']), 'Dr. Julian Mercer', 'Administer immediately after meal.', 'after_food', null, thirtyDaysAgo],
-    ['RX-3003', 2, 3, 'Apixaban 5 mg', '1 Tablet (5 mg)', 'Oral', 'Twice Daily', JSON.stringify(['09:00', '21:00']), 'Dr. Priya Nair', 'Monitor for bruising or bleeding.', 'with_food', null, thirtyDaysAgo],
-    ['RX-3004', 3, 6, 'Tiotropium Inhaler 18 mcg', '1 Capsule inhaled', 'Inhalation', 'Once Daily', JSON.stringify(['09:30']), 'Dr. Julian Mercer', 'Use HandiHaler device; rinse mouth after.', 'no_restriction', null, thirtyDaysAgo],
-    ['RX-3005', 4, 4, 'Levothyroxine 50 mcg', '1 Tablet (50 mcg)', 'Oral', 'Once Daily', JSON.stringify(['07:00']), 'Dr. Samuel Osei', 'Give on empty stomach 30 min prior to breakfast.', 'empty_stomach', 30, thirtyDaysAgo],
-    ['RX-3006', 4, 5, 'Atorvastatin 20 mg', '1 Tablet (20 mg)', 'Oral', 'Once Daily (Evening)', JSON.stringify(['21:30']), 'Dr. Samuel Osei', 'Administer in the evening.', 'with_food', null, thirtyDaysAgo],
-    ['RX-3007', 5, 9, 'Donepezil 10 mg', '1 Tablet (10 mg)', 'Oral', 'Once Daily (Night)', JSON.stringify(['22:00']), 'Dr. Priya Nair', 'Administer at bedtime with small sip of water.', 'after_food', null, thirtyDaysAgo],
-    ['RX-3008', 5, 1, 'Lisinopril 10 mg', '1 Tablet (10 mg)', 'Oral', 'Once Daily', JSON.stringify(['14:00']), 'Dr. Priya Nair', 'Verify sitting blood pressure.', 'unspecified', null, thirtyDaysAgo],
-    ['RX-3009', 6, 10, 'Allopurinol 100 mg', '1 Tablet (100 mg)', 'Oral', 'Twice Daily', JSON.stringify(['10:00', '22:30']), 'Dr. Samuel Osei', 'Give with full glass of water after food.', 'after_food', null, thirtyDaysAgo],
-    ['RX-3010', 7, 7, 'Omeprazole 20 mg', '1 Capsule (20 mg)', 'Oral', 'Once Daily', JSON.stringify(['07:30']), 'Dr. Julian Mercer', 'Swallow whole before breakfast.', 'before_food', 30, thirtyDaysAgo],
-    ['RX-3011', 8, 8, 'Furosemide 40 mg', '1 Tablet (40 mg)', 'Oral', 'Twice Daily', JSON.stringify(['08:00', '16:00']), 'Dr. Priya Nair', 'Avoid late night dosing to protect sleep.', 'with_food', null, thirtyDaysAgo],
-    ['RX-3012', 8, 5, 'Atorvastatin 20 mg', '1 Tablet (20 mg)', 'Oral', 'Once Daily', JSON.stringify(['23:00']), 'Dr. Priya Nair', 'Evening cardiac maintenance dose.', 'unspecified', null, thirtyDaysAgo],
+    ['RX-3001', 1, 1, 'Lisinopril 10 mg', '1 Tablet (10 mg)', 'Oral', 'Once Daily', JSON.stringify(['08:00']), 'Dr. Julian Mercer', 'Check blood pressure before dosing.', '', 'no_restriction', null, thirtyDaysAgo],
+    ['RX-3002', 1, 2, 'Metformin XR 500 mg', '1 Tablet (500 mg)', 'Oral', 'Twice Daily', JSON.stringify(['08:30', '20:00']), 'Dr. Julian Mercer', 'Administer immediately after meal.', 'Type 2 diabetes blood sugar management', 'after_food', null, thirtyDaysAgo],
+    ['RX-3003', 2, 3, 'Apixaban 5 mg', '1 Tablet (5 mg)', 'Oral', 'Twice Daily', JSON.stringify(['09:00', '21:00']), 'Dr. Priya Nair', 'Monitor for bruising or bleeding.', 'Stroke prevention in atrial fibrillation', 'with_food', null, thirtyDaysAgo],
+    ['RX-3004', 3, 6, 'Tiotropium Inhaler 18 mcg', '1 Capsule inhaled', 'Inhalation', 'Once Daily', JSON.stringify(['09:30']), 'Dr. Julian Mercer', 'Use HandiHaler device; rinse mouth after.', 'Daily breathing support for COPD', 'no_restriction', null, thirtyDaysAgo],
+    ['RX-3005', 4, 4, 'Levothyroxine 50 mcg', '1 Tablet (50 mcg)', 'Oral', 'Once Daily', JSON.stringify(['07:00']), 'Dr. Samuel Osei', 'Give on empty stomach 30 min prior to breakfast.', 'Thyroid hormone replacement', 'empty_stomach', 30, thirtyDaysAgo],
+    ['RX-3006', 4, 5, 'Atorvastatin 20 mg', '1 Tablet (20 mg)', 'Oral', 'Once Daily (Evening)', JSON.stringify(['21:30']), 'Dr. Samuel Osei', 'Administer in the evening.', '', 'with_food', null, thirtyDaysAgo],
+    ['RX-3007', 5, 9, 'Donepezil 10 mg', '1 Tablet (10 mg)', 'Oral', 'Once Daily (Night)', JSON.stringify(['22:00']), 'Dr. Priya Nair', 'Administer at bedtime with small sip of water.', 'Memory and cognitive care support', 'after_food', null, thirtyDaysAgo],
+    ['RX-3008', 5, 1, 'Lisinopril 10 mg', '1 Tablet (10 mg)', 'Oral', 'Once Daily', JSON.stringify(['14:00']), 'Dr. Priya Nair', 'Verify sitting blood pressure.', '', 'unspecified', null, thirtyDaysAgo],
+    ['RX-3009', 6, 10, 'Allopurinol 100 mg', '1 Tablet (100 mg)', 'Oral', 'Twice Daily', JSON.stringify(['10:00', '22:30']), 'Dr. Samuel Osei', 'Give with full glass of water after food.', 'Gout and uric acid control', 'after_food', null, thirtyDaysAgo],
+    ['RX-3010', 7, 7, 'Omeprazole 20 mg', '1 Capsule (20 mg)', 'Oral', 'Once Daily', JSON.stringify(['07:30']), 'Dr. Julian Mercer', 'Swallow whole before breakfast.', 'Stomach acid and reflux relief', 'before_food', 30, thirtyDaysAgo],
+    ['RX-3011', 8, 8, 'Furosemide 40 mg', '1 Tablet (40 mg)', 'Oral', 'Twice Daily', JSON.stringify(['08:00', '16:00']), 'Dr. Priya Nair', 'Avoid late night dosing to protect sleep.', 'Fluid retention management', 'with_food', null, thirtyDaysAgo],
+    ['RX-3012', 8, 5, 'Atorvastatin 20 mg', '1 Tablet (20 mg)', 'Oral', 'Once Daily', JSON.stringify(['23:00']), 'Dr. Priya Nair', 'Evening cardiac maintenance dose.', '', 'unspecified', null, thirtyDaysAgo],
   ];
 
   for (const rx of rxSeeds) {
@@ -966,6 +1149,72 @@ function seedInitialData() {
     INSERT INTO audit_logs (staff_id, staff_name, staff_role, action, entity_type, entity_id, details)
     VALUES (1, 'Dr. Eleanor Vance', 'Administrator', 'SYSTEM_INITIALIZED', 'system', 'init', 'Facility baseline records and daily MAR schedule initialized.')
   `).run();
+
+  // Seed synthetic Resident Portal accounts, vitals, notes, and needs (strictly synthetic demo records)
+  const rawDemoPin = (process.env.DEMO_RESIDENT_PIN?.trim() || '2468').replace(/\D/g, '').slice(0, 8);
+  const effectiveDemoPin = rawDemoPin.length >= 4 ? rawDemoPin : '2468';
+  const residentPinHash = bcrypt.hashSync(effectiveDemoPin, 10);
+
+  const evelyn = db.prepare(`SELECT id FROM residents WHERE resident_code = 'RES-1004'`).get() as { id: number } | undefined;
+  const margaret = db.prepare(`SELECT id FROM residents WHERE resident_code = 'RES-1002'`).get() as { id: number } | undefined;
+
+  if (arthur) {
+    db.prepare(`
+      INSERT OR IGNORE INTO resident_portal_accounts (resident_id, pin_hash, active, created_by)
+      VALUES (?, ?, 1, 2)
+    `).run(arthur.id, residentPinHash);
+
+    const demoQrSeedToken = `MAQR.${crypto.createHmac('sha256', demoPassword).update('demo-wristband-res-1001').digest('base64url').slice(0, 32)}`;
+    const demoQrHash = crypto.createHash('sha256').update(demoQrSeedToken).digest('hex');
+    db.prepare(`
+      INSERT OR IGNORE INTO resident_qr_credentials (resident_id, token_hash, token_preview, label, active, created_by)
+      VALUES (?, ?, ?, 'Primary Wristband (Demo)', 1, 2)
+    `).run(arthur.id, demoQrHash, `MAQR...${demoQrSeedToken.slice(-6)}`);
+
+    db.prepare(`
+      INSERT INTO resident_vitals (
+        resident_id, systolic_bp, diastolic_bp, pulse_bpm, temperature_c,
+        blood_glucose_mg_dl, oxygen_sat_pct, weight_kg, recorded_at, recorded_by, recorded_by_name, notes
+      ) VALUES (?, 126, 76, 72, 36.7, 118, 97, 71.2, ?, 2, 'Nurse Clara Bennett', 'Morning vitals check stable prior to round.')
+    `).run(arthur.id, new Date(today.getTime() - 90 * 60_000).toISOString());
+
+    db.prepare(`
+      INSERT INTO resident_notes (resident_id, author_type, author_user_id, category, title, content, is_private, status)
+      VALUES (?, 'Resident', ?, 'comfort', 'Reading glasses misplaced', 'My reading spectacles were left near the sunroom table after breakfast.', 0, 'Open')
+    `).run(arthur.id, arthur.id);
+
+    db.prepare(`
+      INSERT INTO resident_notes (resident_id, author_type, author_user_id, category, title, content, is_private, status)
+      VALUES (?, 'Resident', ?, 'personal', 'Private journal note', 'Thinking about Claire visiting this Sunday afternoon.', 1, 'Open')
+    `).run(arthur.id, arthur.id);
+
+    db.prepare(`
+      INSERT INTO resident_needs (resident_id, title, category, urgency, status, details)
+      VALUES (?, 'Need spectacles cleaned and brought to Room 104-A', 'item', 'Soon', 'Open', 'Left by the sunlit reading chair.'),
+             (?, 'Would like to speak with family this evening', 'family', 'Normal', 'Open', 'Call Claire after dinner round.')
+    `).run(arthur.id, arthur.id);
+  }
+
+  if (evelyn) {
+    db.prepare(`
+      INSERT OR IGNORE INTO resident_portal_accounts (resident_id, pin_hash, active, created_by)
+      VALUES (?, ?, 1, 2)
+    `).run(evelyn.id, residentPinHash);
+    // Intentionally leave Evelyn with partial vitals (only BP & Pulse recorded) to verify "No reading recorded" displays accurately
+    db.prepare(`
+      INSERT INTO resident_vitals (
+        resident_id, systolic_bp, diastolic_bp, pulse_bpm, recorded_at, recorded_by, recorded_by_name, notes
+      ) VALUES (?, 118, 74, 68, ?, 2, 'Nurse Clara Bennett', 'Morning blood pressure & pulse check.')
+    `).run(evelyn.id, new Date(today.getTime() - 120 * 60_000).toISOString());
+  }
+
+  if (margaret) {
+    db.prepare(`
+      INSERT INTO resident_vitals (
+        resident_id, systolic_bp, diastolic_bp, pulse_bpm, oxygen_sat_pct, recorded_at, recorded_by, recorded_by_name, notes
+      ) VALUES (?, 130, 80, 76, 98, ?, 2, 'Nurse Clara Bennett', 'Afternoon wellness check.')
+    `).run(margaret.id, new Date(today.getTime() - 180 * 60_000).toISOString());
+  }
 
     db.exec('COMMIT;');
   } catch (err) {

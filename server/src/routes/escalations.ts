@@ -57,13 +57,37 @@ router.get('/', requireRole('Administrator', 'Manager', 'Nurse', 'Caregiver', 'D
       `SELECT nd.*, s.name AS recipient_name, s.role AS recipient_role
        FROM notification_deliveries nd
        LEFT JOIN staff s ON s.id = nd.recipient_user_id
-       WHERE nd.event_type IN ('escalation_stage_1', 'escalation_stage_2', 'escalation_stage_3')
+       WHERE nd.event_type IN ('escalation_stage_1', 'escalation_stage_2', 'escalation_stage_3', 'resident_sos')
        ORDER BY nd.id DESC
        LIMIT 100`
     )
     .all();
 
-  res.json({ escalations, config, deliveries });
+  const sosEvents = db
+    .prepare(
+      `SELECT se.*,
+              r.full_name AS resident_name,
+              r.resident_code,
+              r.room_number,
+              r.wing,
+              nu.name AS nurse_name,
+              dr.name AS doctor_name,
+              ack.name AS acknowledged_by_name,
+              res.name AS resolved_by_name
+       FROM resident_sos_events se
+       JOIN residents r ON r.id = se.resident_id
+       LEFT JOIN staff nu ON nu.id = se.assigned_nurse_id
+       LEFT JOIN staff dr ON dr.id = se.assigned_doctor_id
+       LEFT JOIN staff ack ON ack.id = se.acknowledged_by
+       LEFT JOIN staff res ON res.id = se.resolved_by
+       ORDER BY
+         CASE se.status WHEN 'Active' THEN 1 WHEN 'Acknowledged' THEN 2 ELSE 3 END,
+         se.id DESC
+       LIMIT 100`
+    )
+    .all();
+
+  res.json({ escalations, config, deliveries, sosEvents });
 });
 
 router.put('/config', requireRole('Administrator', 'Manager'), (req: AuthedRequest, res) => {
@@ -197,6 +221,60 @@ router.post('/:id/resolve', requireRole('Administrator', 'Manager', 'Nurse', 'Do
   resolveEscalationsForSchedule(esc.schedule_id, req.user!, resolution_note.trim());
   const updated = db.prepare(`SELECT * FROM missed_dose_escalations WHERE id = ?`).get(id);
   res.json({ escalation: updated });
+});
+
+router.post('/sos/:id/acknowledge', requireRole('Administrator', 'Manager', 'Nurse', 'Doctor', 'Caregiver'), (req: AuthedRequest, res) => {
+  const id = Number(req.params.id);
+  const sos = db.prepare(`SELECT id, resident_id, status FROM resident_sos_events WHERE id = ?`).get(id) as
+    | { id: number; resident_id: number; status: string }
+    | undefined;
+  if (!sos) {
+    res.status(404).json({ error: 'SOS alert not found.' });
+    return;
+  }
+  db.prepare(
+    `UPDATE resident_sos_events
+     SET status = 'Acknowledged',
+         acknowledged_by = ?,
+         acknowledged_at = datetime('now'),
+         updated_at = datetime('now')
+     WHERE id = ? AND status = 'Active'`
+  ).run(req.user!.id, id);
+
+  logAudit(req.user!, 'RESIDENT_SOS_ACKNOWLEDGED', 'resident_sos', String(id), `Acknowledged resident SOS alert #${id}.`);
+  const updated = db.prepare(`SELECT * FROM resident_sos_events WHERE id = ?`).get(id);
+  res.json({ sosEvent: updated });
+});
+
+router.post('/sos/:id/resolve', requireRole('Administrator', 'Manager', 'Nurse', 'Doctor'), (req: AuthedRequest, res) => {
+  const id = Number(req.params.id);
+  const { resolution_note } = (req.body || {}) as { resolution_note?: string };
+  if (!resolution_note?.trim()) {
+    res.status(400).json({ error: 'Clinical response note is required to resolve an SOS alert.' });
+    return;
+  }
+
+  const sos = db.prepare(`SELECT id, status FROM resident_sos_events WHERE id = ?`).get(id) as
+    | { id: number; status: string }
+    | undefined;
+  if (!sos) {
+    res.status(404).json({ error: 'SOS alert not found.' });
+    return;
+  }
+
+  db.prepare(
+    `UPDATE resident_sos_events
+     SET status = 'Resolved',
+         resolved_by = ?,
+         resolved_at = datetime('now'),
+         resolution_note = ?,
+         updated_at = datetime('now')
+     WHERE id = ?`
+  ).run(req.user!.id, resolution_note.trim().slice(0, 600), id);
+
+  logAudit(req.user!, 'RESIDENT_SOS_RESOLVED', 'resident_sos', String(id), `Resolved SOS alert #${id}: ${resolution_note.trim()}`);
+  const updated = db.prepare(`SELECT * FROM resident_sos_events WHERE id = ?`).get(id);
+  res.json({ sosEvent: updated });
 });
 
 export default router;

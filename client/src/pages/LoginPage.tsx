@@ -13,6 +13,7 @@ const roleRedirectMap: Record<StaffRole, string> = {
   Caregiver: '/app/schedule',
   Doctor: '/app/doctor-reports',
   Family: '/app/family',
+  Resident: '/app/resident',
 };
 
 interface DemoAccountInfo {
@@ -157,13 +158,21 @@ export const LoginPage: React.FC = () => {
               <Logo surface="light" size="sm" />
             </Link>
           </div>
-          <Link
-            to="/"
-            className="inline-flex items-center gap-2 text-xs font-medium text-muted hover:text-ink transition-colors duration-micro ml-auto"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Back to home</span>
-          </Link>
+          <div className="flex items-center gap-3 ml-auto">
+            <Link
+              to="/resident-login"
+              className="text-xs font-semibold text-accent hover:underline"
+            >
+              Resident PIN / QR Sign-In →
+            </Link>
+            <Link
+              to="/"
+              className="inline-flex items-center gap-2 text-xs font-medium text-muted hover:text-ink transition-colors duration-micro"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>Back to home</span>
+            </Link>
+          </div>
         </header>
 
         <main className="my-auto py-8 w-full max-w-md mx-auto">

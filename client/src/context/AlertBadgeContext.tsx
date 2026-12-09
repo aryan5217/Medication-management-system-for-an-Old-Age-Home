@@ -18,6 +18,11 @@ export const AlertBadgeProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const refreshMeta = useCallback(async () => {
     if (!user) return;
     try {
+      if (user.role === 'Resident') {
+        const resPortal = await api.get<{ summary: { missedCount: number }; activeSos: unknown[] }>('/resident-portal/overview');
+        setUnreadCount((resPortal.data.activeSos?.length || 0) + (resPortal.data.summary?.missedCount || 0));
+        return;
+      }
       if (user.role === 'Family') {
         const famRes = await api.get<{ missedDoses: unknown[] }>('/family/overview');
         setUnreadCount(famRes.data.missedDoses?.length || 0);

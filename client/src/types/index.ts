@@ -4,7 +4,8 @@ export type StaffRole =
   | 'Caregiver'
   | 'Manager'
   | 'Doctor'
-  | 'Family';
+  | 'Family'
+  | 'Resident';
 
 export type FoodTimingCode =
   | 'before_food'
@@ -24,8 +25,11 @@ export interface StaffUser {
   license_no?: string;
   phone?: string;
   photo_url?: string;
+  video_meeting_url?: string;
   active?: number;
   created_at?: string;
+  residentId?: number;
+  subType?: 'staff' | 'resident';
 }
 
 export interface Resident {
@@ -79,6 +83,7 @@ export interface Prescription {
   schedule_times: string;
   prescribing_doctor: string;
   instructions: string;
+  indication?: string;
   food_timing?: FoodTimingCode;
   food_timing_minutes?: number | null;
   food_timing_label?: string;
@@ -375,4 +380,147 @@ export interface DoctorWeeklyReport {
     witness_name: string;
     clinical_notes: string;
   }>;
+}
+
+export interface ResidentVitalReading {
+  id: number;
+  resident_id: number;
+  systolic_bp: number | null;
+  diastolic_bp: number | null;
+  pulse_bpm: number | null;
+  temperature_c: number | null;
+  blood_glucose_mg_dl: number | null;
+  oxygen_sat_pct: number | null;
+  weight_kg: number | null;
+  recorded_at: string;
+  recorded_by_name: string;
+  notes: string;
+}
+
+export interface ResidentNote {
+  id: number;
+  resident_id: number;
+  author_type: 'Resident' | 'Staff';
+  category: string;
+  title: string;
+  content: string;
+  is_private: number;
+  status: 'Open' | 'Acknowledged' | 'Resolved';
+  staff_response: string;
+  responded_by_name: string;
+  responded_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ResidentNeedItem {
+  id: number;
+  resident_id: number;
+  title: string;
+  category: string;
+  urgency: 'Normal' | 'Soon' | 'Urgent';
+  status: 'Open' | 'In Progress' | 'Completed' | 'Cancelled';
+  details: string;
+  staff_note: string;
+  resolved_by_name: string;
+  resolved_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ResidentContactTarget {
+  role: string;
+  name: string;
+  phone: string;
+  videoUrl: string;
+  available: boolean;
+}
+
+export interface ResidentSosDelivery {
+  role: string;
+  recipientName: string;
+  channel: string;
+  status: string;
+  mode: 'simulated' | 'live';
+  error?: string;
+}
+
+export interface ResidentSosResponse {
+  sosId: number;
+  deduplicated: boolean;
+  status: string;
+  triggerPhrase: string;
+  createdAt: string;
+  notificationMode: 'simulated' | 'live';
+  deliveries: ResidentSosDelivery[];
+  careTeam: {
+    nurse: { id: number; name: string; phone: string } | null;
+    doctor: { id: number; name: string; phone: string } | null;
+  };
+  facilityEmergencyPhone: string;
+}
+
+export interface ResidentSosEventRecord {
+  id: number;
+  resident_id: number;
+  resident_name?: string;
+  resident_code?: string;
+  room_number?: string;
+  wing?: string;
+  source: 'text' | 'voice' | 'button';
+  trigger_phrase: string;
+  raw_message: string;
+  severity: 'critical' | 'high';
+  status: 'Active' | 'Acknowledged' | 'Resolved';
+  nurse_name?: string;
+  doctor_name?: string;
+  acknowledged_by_name?: string;
+  resolved_by_name?: string;
+  resolution_note?: string;
+  created_at: string;
+}
+
+export interface ResidentPortalOverview {
+  date: string;
+  resident: Resident;
+  summary: {
+    totalToday: number;
+    takenCount: number;
+    pendingCount: number;
+    missedCount: number;
+    exceptionCount: number;
+  };
+  todayMedicines: Array<{
+    id: number;
+    prescription_id: number;
+    medicine_name: string;
+    dosage: string;
+    scheduled_date: string;
+    scheduled_time: string;
+    status: ScheduleStatus;
+    instructions: string;
+    indication: string;
+    route: string;
+    frequency: string;
+    food_timing?: FoodTimingCode;
+    food_timing_label?: string;
+    food_timing_reminder?: string;
+    needs_food_review?: boolean;
+    recorded_outcome: string | null;
+    administered_at: string | null;
+    administered_by_name: string | null;
+    clinical_notes: string | null;
+  }>;
+  activePrescriptions: Prescription[];
+  vitals: ResidentVitalReading[];
+  latestVital: ResidentVitalReading | null;
+  notes: ResidentNote[];
+  needs: ResidentNeedItem[];
+  activeSos: ResidentSosEventRecord[];
+  contacts: {
+    doctor: ResidentContactTarget;
+    nurse: ResidentContactTarget;
+    caregiver: ResidentContactTarget;
+    family: ResidentContactTarget;
+  };
 }

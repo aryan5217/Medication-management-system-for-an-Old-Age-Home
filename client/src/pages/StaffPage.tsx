@@ -31,6 +31,7 @@ export const StaffPage: React.FC = () => {
     license_no: '',
     phone: '',
     photo_url: '',
+    video_meeting_url: '',
   });
 
   const loadStaff = useCallback(async () => {
@@ -61,6 +62,7 @@ export const StaffPage: React.FC = () => {
       license_no: '',
       phone: '',
       photo_url: '',
+      video_meeting_url: '',
     });
     setModalOpen(true);
   };
@@ -77,6 +79,7 @@ export const StaffPage: React.FC = () => {
       license_no: member.license_no || '',
       phone: member.phone || '',
       photo_url: member.photo_url || '',
+      video_meeting_url: member.video_meeting_url || '',
     });
     setModalOpen(true);
   };
@@ -99,6 +102,7 @@ export const StaffPage: React.FC = () => {
           license_no: form.license_no,
           phone: form.phone,
           photo_url: form.photo_url,
+          video_meeting_url: form.video_meeting_url,
         });
         showToast('success', 'Staff profile updated', form.name.trim());
         setModalOpen(false);
@@ -420,6 +424,19 @@ export const StaffPage: React.FC = () => {
               </div>
             )}
           </div>
+
+          {editingMember && (
+            <div>
+              <label className="block text-xs font-medium text-ink mb-1">Video call URL (optional, https://)</label>
+              <input
+                type="url"
+                value={form.video_meeting_url}
+                onChange={(e) => setForm({ ...form, video_meeting_url: e.target.value })}
+                placeholder="https://meet.example.org/care-room"
+                className={inputClass}
+              />
+            </div>
+          )}
 
           {error && <p className="text-xs text-error-ink">{error}</p>}
 

@@ -6,6 +6,7 @@ import { useToast } from '../context/ToastContext';
 import { AdministrationRecord, Prescription, Resident } from '../types';
 import { StatusBadge } from '../components/StatusBadge';
 import { FoodTimingBadge } from '../components/FoodTimingBadge';
+import { ResidentPortalStaffPanel } from '../components/ResidentPortalStaffPanel';
 import { Modal } from '../components/Modal';
 import { Avatar } from '../components/Avatar';
 import { PhotoUploadField } from '../components/PhotoUploadField';
@@ -666,6 +667,8 @@ export const ResidentsPage: React.FC = () => {
                 </div>
               )}
             </div>
+
+            <ResidentPortalStaffPanel resident={detailData.resident} />
           </div>
         )}
       </Drawer>

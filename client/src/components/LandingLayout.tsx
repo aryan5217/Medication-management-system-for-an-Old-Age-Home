@@ -71,10 +71,15 @@ export const LandingLayout: React.FC<LandingLayoutProps> = ({
             })}
           </nav>
 
-          <div className="hidden lg:flex items-center gap-3 shrink-0">
-            <span className="text-xs text-muted hidden xl:inline">Oakridge Care Ledger</span>
+          <div className="hidden lg:flex items-center gap-2.5 shrink-0">
             <Link
-              to={user ? '/app/dashboard' : '/login'}
+              to="/resident-login"
+              className="inline-flex items-center justify-center min-h-[40px] rounded-input border border-rule bg-paper-2 px-3.5 text-xs font-medium text-ink hover:bg-paper-3 transition-colors duration-micro whitespace-nowrap"
+            >
+              Resident Portal
+            </Link>
+            <Link
+              to={user ? (user.role === 'Resident' ? '/app/resident' : '/app/dashboard') : '/login'}
               className="inline-flex items-center justify-center min-h-[40px] rounded-input border border-rule bg-surface px-4 text-xs font-medium text-ink shadow-[inset_0_1px_0_var(--glint),0_2px_0_var(--color-rule)] hover:bg-paper-2 active:translate-y-[2px] active:shadow-none transition-[background-color,transform] duration-micro whitespace-nowrap"
             >
               {user ? 'Open workspace' : 'Staff sign in'}

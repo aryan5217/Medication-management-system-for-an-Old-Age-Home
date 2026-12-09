@@ -8,6 +8,7 @@ import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { LandingPage } from './pages/LandingPage';
 import { AboutPage, ContactPage, FeaturesPage, HowItWorksPage } from './pages/InfoPages';
 import { LoginPage } from './pages/LoginPage';
+import { ResidentLoginPage } from './pages/ResidentLoginPage';
 import { DashboardLayout } from './components/DashboardLayout';
 import { Logo } from './components/Logo';
 import { DashboardPage } from './pages/DashboardPage';
@@ -26,6 +27,7 @@ import { FamilyLinksAdminPage } from './pages/FamilyLinksAdminPage';
 import { DoctorReportsPage } from './pages/DoctorReportsPage';
 import { MealSchedulesPage } from './pages/MealSchedulesPage';
 import { EscalationsPage } from './pages/EscalationsPage';
+import { ResidentPortalPage } from './pages/ResidentPortalPage';
 import { StaffRole } from './types';
 
 const staffClinicalRoles: StaffRole[] = ['Administrator', 'Manager', 'Nurse', 'Caregiver', 'Doctor'];
@@ -46,7 +48,9 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode; roles?: StaffRole[] 
   if (!user) return <Navigate to="/login" replace />;
   if (roles && !roles.includes(user.role)) {
     const fallback =
-      user.role === 'Family'
+      user.role === 'Resident'
+        ? '/app/resident'
+        : user.role === 'Family'
         ? '/app/family'
         : user.role === 'Doctor'
         ? '/app/doctor-reports'
@@ -58,6 +62,7 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode; roles?: StaffRole[] 
 
 const AppIndexRedirect: React.FC = () => {
   const { user } = useAuth();
+  if (user?.role === 'Resident') return <Navigate to="/app/resident" replace />;
   if (user?.role === 'Family') return <Navigate to="/app/family" replace />;
   if (user?.role === 'Doctor') return <Navigate to="/app/doctor-reports" replace />;
   return <Navigate to="/app/dashboard" replace />;
@@ -78,6 +83,7 @@ export const App: React.FC = () => {
                 <Route path="/how-it-works" element={<HowItWorksPage />} />
                 <Route path="/contact" element={<ContactPage />} />
                 <Route path="/login" element={<LoginPage />} />
+                <Route path="/resident-login" element={<ResidentLoginPage />} />
 
                 {/* Authenticated Healthcare Operations App (Daylight + Night-Shift Dark Mode) */}
                 <Route
@@ -101,6 +107,7 @@ export const App: React.FC = () => {
                   <Route path="doctor-reports" element={<ProtectedRoute roles={['Doctor', 'Administrator', 'Manager', 'Nurse']}><DoctorReportsPage /></ProtectedRoute>} />
                   <Route path="meal-schedules" element={<ProtectedRoute roles={staffClinicalRoles}><MealSchedulesPage /></ProtectedRoute>} />
                   <Route path="escalations" element={<ProtectedRoute roles={staffClinicalRoles}><EscalationsPage /></ProtectedRoute>} />
+                  <Route path="resident" element={<ProtectedRoute roles={['Resident']}><ResidentPortalPage /></ProtectedRoute>} />
                   <Route path="family" element={<ProtectedRoute roles={['Family']}><FamilyDashboardPage /></ProtectedRoute>} />
                   <Route path="family-admin" element={<ProtectedRoute roles={['Administrator', 'Manager']}><FamilyLinksAdminPage /></ProtectedRoute>} />
                   <Route

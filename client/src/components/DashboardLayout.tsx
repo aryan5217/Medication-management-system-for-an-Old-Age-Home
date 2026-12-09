@@ -8,6 +8,7 @@ import {
   CheckSquare,
   ClipboardList,
   HeartHandshake,
+  HeartPulse,
   History,
   LayoutDashboard,
   Link2,
@@ -43,6 +44,7 @@ interface NavItem {
 const clinicalStaffRoles: StaffRole[] = ['Administrator', 'Manager', 'Nurse', 'Caregiver', 'Doctor'];
 
 const sidebarItems: NavItem[] = [
+  { label: 'My Health Home', to: '/app/resident', icon: HeartPulse, roles: ['Resident'], group: 'Rounds' },
   { label: 'Family Portal', to: '/app/family', icon: HeartHandshake, roles: ['Family'], group: 'Rounds' },
   { label: 'Dashboard', to: '/app/dashboard', icon: LayoutDashboard, roles: clinicalStaffRoles, group: 'Rounds' },
   { label: 'Schedule', to: '/app/schedule', icon: CalendarClock, roles: clinicalStaffRoles, group: 'Rounds' },
@@ -130,8 +132,9 @@ export const DashboardLayout: React.FC = () => {
   };
 
   const handleLogout = () => {
+    const isRes = user?.role === 'Resident';
     logout();
-    navigate('/login');
+    navigate(isRes ? '/resident-login' : '/login');
   };
 
   const visibleItems = sidebarItems.filter(
@@ -343,10 +346,10 @@ export const DashboardLayout: React.FC = () => {
               <ol className="flex items-center gap-2 min-w-0">
                 <li>
                   <Link
-                    to="/app/dashboard"
+                    to={user?.role === 'Resident' ? '/app/resident' : user?.role === 'Family' ? '/app/family' : '/app/dashboard'}
                     className="font-medium text-ink hover:text-accent transition-colors duration-micro whitespace-nowrap"
                   >
-                    MAR Workspace
+                    {user?.role === 'Resident' ? 'Resident Portal' : 'MAR Workspace'}
                   </Link>
                 </li>
                 {currentNavItem && (
@@ -384,18 +387,20 @@ export const DashboardLayout: React.FC = () => {
               )}
             </button>
 
-            <Link
-              to="/app/notifications"
-              className="relative rounded-input border border-rule bg-paper-2 p-2 text-ink hover:border-accent/50 transition-colors duration-micro"
-              aria-label="View notifications"
-            >
-              <Bell className="h-4 w-4" />
-              {unreadCount > 0 && (
-                <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-pill bg-error px-1 font-mono text-[10px] font-medium text-accent-ink tabular-nums">
-                  {unreadCount}
-                </span>
-              )}
-            </Link>
+            {user?.role !== 'Resident' && (
+              <Link
+                to="/app/notifications"
+                className="relative rounded-input border border-rule bg-paper-2 p-2 text-ink hover:border-accent/50 transition-colors duration-micro"
+                aria-label="View notifications"
+              >
+                <Bell className="h-4 w-4" />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-pill bg-error px-1 font-mono text-[10px] font-medium text-accent-ink tabular-nums">
+                    {unreadCount}
+                  </span>
+                )}
+              </Link>
+            )}
 
             <div className="hidden md:flex items-center gap-2.5 pl-1">
               <Avatar name={user?.name || 'Staff'} photoUrl={user?.photo_url} size="sm" />

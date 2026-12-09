@@ -63,6 +63,7 @@ export const PrescriptionsPage: React.FC = () => {
     timesText: '08:00',
     prescribing_doctor: '',
     instructions: '',
+    indication: '',
     food_timing: 'unspecified',
     food_timing_minutes: '',
     start_date: getLocalDateString(),
@@ -107,6 +108,7 @@ export const PrescriptionsPage: React.FC = () => {
       timesText: '08:00',
       prescribing_doctor: residents[0]?.primary_physician || '',
       instructions: '',
+      indication: '',
       food_timing: 'unspecified',
       food_timing_minutes: '',
       start_date: getLocalDateString(),
@@ -130,6 +132,7 @@ export const PrescriptionsPage: React.FC = () => {
       timesText: (times.length ? times : ['08:00']).join(', '),
       prescribing_doctor: rx.prescribing_doctor,
       instructions: rx.instructions || '',
+      indication: rx.indication || '',
       food_timing: rx.food_timing || 'unspecified',
       food_timing_minutes: rx.food_timing_minutes ? String(rx.food_timing_minutes) : '',
       start_date: rx.start_date,
@@ -183,6 +186,7 @@ export const PrescriptionsPage: React.FC = () => {
         schedule_times,
         prescribing_doctor: form.prescribing_doctor.trim(),
         instructions: form.instructions.trim(),
+        indication: form.indication.trim(),
         food_timing: form.food_timing,
         food_timing_minutes: form.food_timing_minutes ? Number(form.food_timing_minutes) : null,
         start_date: form.start_date,
@@ -569,6 +573,17 @@ export const PrescriptionsPage: React.FC = () => {
                 className={`${inputClass} font-mono`}
               />
             </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-ink mb-1">Clinician-recorded indication / purpose (optional)</label>
+            <input
+              type="text"
+              value={form.indication}
+              onChange={(e) => setForm({ ...form, indication: e.target.value })}
+              placeholder="e.g., Type 2 diabetes blood sugar management (leave blank if unspecified)"
+              className={inputClass}
+            />
           </div>
 
           <div>

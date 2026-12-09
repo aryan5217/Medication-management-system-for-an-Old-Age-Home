@@ -9,7 +9,8 @@ export type NotificationEventType =
   | 'prescription_changed'
   | 'escalation_stage_1'
   | 'escalation_stage_2'
-  | 'escalation_stage_3';
+  | 'escalation_stage_3'
+  | 'resident_sos';
 
 export interface ProviderSendResult {
   ok: boolean;
@@ -296,6 +297,8 @@ export function buildPrivacySafeExternalMessage(eventType: NotificationEventType
       return 'MedAlert: A scheduled medication dose has been marked as missed. Please contact the care team if assistance is required.';
     case 'prescription_changed':
       return 'MedAlert: The medication prescription for your linked resident has been updated. Please contact the care team for details.';
+    case 'resident_sos':
+      return 'MedAlert URGENT CARE ALERT: A resident requested urgent medical assistance through the Resident Portal. Please respond immediately.';
     default:
       return 'MedAlert: Medication care update available. Please check your portal or contact the care team.';
   }
